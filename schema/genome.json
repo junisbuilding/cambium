@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CambiumGenome",
+  "version": "1.0.0",
+  "dimensions": 26,
+  "description": "Canonical 26-dimensional continuous design genome shared between the browser token engine and ML training pipeline.",
+  "fields": [
+    { "index": 0,  "name": "polarity",            "group": "color",    "range": [0, 1],  "circular": false, "description": "0 = dark ground, 1 = light ground" },
+    { "index": 1,  "name": "ground_depth",        "group": "color",    "range": [0, 1],  "circular": false, "description": "0 = deep/muted ground, 1 = extreme obsidian or crisp gallery white" },
+    { "index": 2,  "name": "bg_hue_cos",          "group": "color",    "range": [-1, 1], "circular": true,  "pair": "bg_hue_sin", "description": "cos(bg_hue_rad)" },
+    { "index": 3,  "name": "bg_hue_sin",          "group": "color",    "range": [-1, 1], "circular": true,  "pair": "bg_hue_cos", "description": "sin(bg_hue_rad)" },
+    { "index": 4,  "name": "bg_chroma",           "group": "color",    "range": [0, 1],  "circular": false, "description": "0 = neutral achromatic surface, 1 = rich tinted surface" },
+    { "index": 5,  "name": "accent_hue_cos",      "group": "color",    "range": [-1, 1], "circular": true,  "pair": "accent_hue_sin", "description": "cos(accent_hue_rad)" },
+    { "index": 6,  "name": "accent_hue_sin",      "group": "color",    "range": [-1, 1], "circular": true,  "pair": "accent_hue_cos", "description": "sin(accent_hue_rad)" },
+    { "index": 7,  "name": "accent_chroma",       "group": "color",    "range": [0, 1],  "circular": false, "description": "0 = restrained muted accent, 1 = vivid saturated accent" },
+    { "index": 8,  "name": "accent_lightness",    "group": "color",    "range": [0, 1],  "circular": false, "description": "Preferred accent luminance bias within contrast-safe bounds" },
+    { "index": 9,  "name": "secondary_hue_shift", "group": "color",    "range": [-1, 1], "circular": false, "description": "Hue offset from accent in [-180deg, +180deg]" },
+    { "index": 10, "name": "surface_grain",       "group": "color",    "range": [0, 1],  "circular": false, "description": "0 = smooth digital flat, 1 = tactile paper/film grain" },
+
+    { "index": 11, "name": "voice_serif",         "group": "type",     "range": [0, 1],  "circular": false, "description": "0 = Recursive sans/mono voice, 1 = Fraunces editorial serif voice" },
+    { "index": 12, "name": "type_mono",           "group": "type",     "range": [0, 1],  "circular": false, "description": "Recursive MONO axis: 0 = proportional sans, 1 = crisp monospace" },
+    { "index": 13, "name": "type_organic",        "group": "type",     "range": [0, 1],  "circular": false, "description": "Fraunces SOFT/WONK + Recursive CASL: 0 = razor strict, 1 = soft handcrafted" },
+    { "index": 14, "name": "display_weight",      "group": "type",     "range": [0, 1],  "circular": false, "description": "Heading variable weight: 0 = hairline/light (250), 1 = heavy brutalist (880)" },
+    { "index": 15, "name": "type_scale",          "group": "type",     "range": [0, 1],  "circular": false, "description": "Modular scale ratio: 0 = compact utilitarian (1.14), 1 = dramatic poster (1.42)" },
+    { "index": 16, "name": "tracking_leading",    "group": "type",     "range": [0, 1],  "circular": false, "description": "0 = tight dense poster rhythm, 1 = airy literary tracking & line-height" },
+
+    { "index": 17, "name": "radius",              "group": "geometry", "range": [0, 1],  "circular": false, "description": "0 = razor 0px brutalist, 1 = organic 24px soft radius" },
+    { "index": 18, "name": "border_weight",       "group": "geometry", "range": [0, 1],  "circular": false, "description": "0 = tonal borderless, 1 = bold 2.5px ink rules" },
+    { "index": 19, "name": "elevation",           "group": "geometry", "range": [0, 1],  "circular": false, "description": "0 = matte flat print, 1 = pronounced shadow (cross-coupled with radius)" },
+    { "index": 20, "name": "ornament_rules",      "group": "geometry", "range": [0, 1],  "circular": false, "description": "0 = bare minimal flow, 1 = prominent drop-cap, editorial dividers & indices" },
+
+    { "index": 21, "name": "density",             "group": "layout",   "range": [0, 1],  "circular": false, "description": "0 = compact information-dense, 1 = museum-gallery whitespace" },
+    { "index": 22, "name": "measure",             "group": "layout",   "range": [0, 1],  "circular": false, "description": "0 = narrow poetic column (44ch), 1 = wide editorial spread (76ch)" },
+    { "index": 23, "name": "alignment",           "group": "layout",   "range": [0, 1],  "circular": false, "description": "0 = structured left grid, 0.5 = editorial offset, 1 = ceremonial centered" },
+
+    { "index": 24, "name": "motion_tempo",        "group": "motion",   "range": [0, 1],  "circular": false, "description": "0 = slow meditative liquid drift, 1 = snappy crisp mechanical settle" },
+    { "index": 25, "name": "motion_bounce",       "group": "motion",   "range": [0, 1],  "circular": false, "description": "0 = overdamped calm settle, 1 = lively playful spring elasticity" }
+  ]
+}
