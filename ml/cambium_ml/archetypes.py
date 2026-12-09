@@ -1,0 +1,1078 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+
+from .genome import (
+    KEY_TO_IDX,
+    clamp_vector,
+    deg_to_unit,
+    friendly_to_vector,
+    load_golden_anchors,
+    unit_to_deg,
+)
+
+
+@dataclass(frozen=True)
+class Archetype:
+    id: str
+    name: str
+    phrases: tuple[str, ...]
+    genome: dict[str, float]
+    hue_jitter_deg: float = 14.0
+    is_golden: bool = False
+
+
+def _g(
+    *,
+    polarity: float,
+    ground_depth: float,
+    bg_hue_deg: float,
+    bg_chroma: float,
+    accent_hue_deg: float,
+    accent_chroma: float,
+    accent_lightness: float,
+    secondary_hue_shift: float,
+    surface_grain: float,
+    voice_serif: float,
+    type_mono: float,
+    type_organic: float,
+    display_weight: float,
+    type_scale: float,
+    tracking_leading: float,
+    radius: float,
+    border_weight: float,
+    elevation: float,
+    ornament_rules: float,
+    density: float,
+    measure: float,
+    alignment: float,
+    motion_tempo: float,
+    motion_bounce: float,
+) -> dict[str, float]:
+    return {
+        "polarity": polarity,
+        "ground_depth": ground_depth,
+        "bg_hue_deg": bg_hue_deg,
+        "bg_chroma": bg_chroma,
+        "accent_hue_deg": accent_hue_deg,
+        "accent_chroma": accent_chroma,
+        "accent_lightness": accent_lightness,
+        "secondary_hue_shift": secondary_hue_shift,
+        "surface_grain": surface_grain,
+        "voice_serif": voice_serif,
+        "type_mono": type_mono,
+        "type_organic": type_organic,
+        "display_weight": display_weight,
+        "type_scale": type_scale,
+        "tracking_leading": tracking_leading,
+        "radius": radius,
+        "border_weight": border_weight,
+        "elevation": elevation,
+        "ornament_rules": ornament_rules,
+        "density": density,
+        "measure": measure,
+        "alignment": alignment,
+        "motion_tempo": motion_tempo,
+        "motion_bounce": motion_bounce,
+    }
+
+
+GOLDEN_EXTRA_PHRASES: dict[str, tuple[str, ...]] = {
+    "cambium-botanical": (
+        "cambium botanical",
+        "warm botanical rag paper",
+        "living chlorophyll editorial",
+        "handmade herbarium journal",
+        "organic paper sage and terracotta",
+        "quiet botanical essay",
+        "naturalist field notebook",
+        "soft editorial greenery",
+    ),
+    "hifi-manual-1974": (
+        "1970s Japanese Hi-Fi manual",
+        "vintage Sony stereo manual",
+        "analog amplifier user guide",
+        "70s Tokyo audio equipment brochure",
+        "warm cream and signal orange technical manual",
+        "retro Japanese industrial specification sheet",
+        "brushed aluminum and orange dial",
+        "1970s audio engineering handbook",
+    ),
+    "nocturnal-terminal": (
+        "nocturnal terminal",
+        "hacker CRT console",
+        "phosphor green obsidian terminal",
+        "dark developer command line",
+        "late night coding console",
+        "matrix monochrome mint terminal",
+        "sharp dark monospace workstation",
+        "cyber CLI interface",
+    ),
+    "swiss-railway": (
+        "Swiss railway timetable",
+        "Swiss modernist graphic design",
+        "international typographic style",
+        "Zurich train station signage",
+        "stark white vermilion Helvetica grid",
+        "Josef Muller-Brockmann poster",
+        "rigid clean European transit schedule",
+        "crisp Swiss minimalism",
+    ),
+    "candlelit-library": (
+        "candlelit library",
+        "old mahogany study at dusk",
+        "dark academia leather-bound book",
+        "warm amber fireplace reading room",
+        "antique brass and espresso parchment",
+        "late evening literary salon",
+        "cozy wood-paneled library",
+        "quiet nocturnal study",
+    ),
+    "brutalist-concrete": (
+        "brutalist concrete zine",
+        "raw neo-brutalist web poster",
+        "heavy black borders and hard shadows",
+        "punk underground print zine",
+        "stark concrete and electric cobalt",
+        "unapologetic heavy bold brutalism",
+        "rough xeroxed street flyer",
+        "industrial architectural brutalism",
+    ),
+    "miyazaki-morning": (
+        "Miyazaki morning",
+        "Studio Ghibli sunlit meadow",
+        "warm whimsical storybook morning",
+        "soft pastel countryside daydream",
+        "cheerful rounded illustrated book",
+        "gentle playful sunlit cottage",
+        "friendly organic bouncy interface",
+        "warm spring afternoon picnic",
+    ),
+    "midnight-blueprint": (
+        "Prussian blueprint",
+        "architectural drafting blueprint",
+        "cyanotype engineering schematic",
+        "midnight blue technical drawing",
+        "chalk white lines on drafting paper",
+        "structural CAD blueprint",
+        "naval architecture plans",
+        "industrial drafting board",
+    ),
+    "haute-editorial": (
+        "haute editorial",
+        "Paris fashion magazine spread",
+        "luxury gallery exhibition catalogue",
+        "Vogue minimalist serif typography",
+        "delicate hairline serif ivory page",
+        "ceremonial high-fashion lookbook",
+        "refined museum monograph",
+        "quiet luxury editorial layout",
+    ),
+    "risograph-zine": (
+        "risograph indie poster",
+        "fluorescent coral and teal riso print",
+        "grainy independent art zine",
+        "playful two-tone screenprint flyer",
+        "Brooklyn indie press booklet",
+        "textured vibrant printmaking poster",
+        "quirky casual newsprint zine",
+        "lo-fi ink overprint aesthetic",
+    ),
+    "monastic-stone": (
+        "monastic stone",
+        "quiet Japanese zen temple garden",
+        "wabi-sabi muted stone ash",
+        "serene minimalist monastery",
+        "restrained monochrome poetry page",
+        "meditative calm stone stillness",
+        "austere sand and pebble silence",
+        "ultra-quiet contemplative reading",
+    ),
+    "rainy-shibuya-2am": (
+        "2am rainy Shibuya",
+        "wet neon Tokyo alley at midnight",
+        "cyberpunk rain reflections magenta and cyan",
+        "Blade Runner nocturnal neon city",
+        "electric violet midnight arcade street",
+        "synthwave wet asphalt glow",
+        "futuristic neon night market",
+        "late night cyberpunk loft",
+    ),
+}
+
+
+ADDITIONAL_ARCHETYPES: list[Archetype] = [
+    Archetype(
+        id="dieter-rams-braun",
+        name="1980s Braun Industrial",
+        phrases=(
+            "Dieter Rams Braun calculator",
+            "1980s German industrial design",
+            "minimalist matte grey and orange button",
+            "functionalist appliance faceplate",
+            "clean Ulm school product design",
+            "honest utilitarian German hardware",
+        ),
+        genome=_g(
+            polarity=0.91, ground_depth=0.34, bg_hue_deg=92, bg_chroma=0.14,
+            accent_hue_deg=44, accent_chroma=0.86, accent_lightness=0.52, secondary_hue_shift=0.58,
+            surface_grain=0.18, voice_serif=0.06, type_mono=0.22, type_organic=0.04,
+            display_weight=0.54, type_scale=0.38, tracking_leading=0.38,
+            radius=0.22, border_weight=0.46, elevation=0.22, ornament_rules=0.52,
+            density=0.46, measure=0.64, alignment=0.04, motion_tempo=0.82, motion_bounce=0.04,
+        ),
+    ),
+    Archetype(
+        id="apollo-flight-manual",
+        name="NASA Apollo Flight Manual",
+        phrases=(
+            "1960s NASA Apollo flight manual",
+            "vintage aerospace mission checklist",
+            "spacecraft telemetry binder",
+            "retro mid-century space agency handbook",
+            "technical mission control documentation",
+            "aged ivory aerospace engineering spec",
+        ),
+        genome=_g(
+            polarity=0.92, ground_depth=0.44, bg_hue_deg=88, bg_chroma=0.24,
+            accent_hue_deg=245, accent_chroma=0.72, accent_lightness=0.44, secondary_hue_shift=-0.78,
+            surface_grain=0.48, voice_serif=0.08, type_mono=0.76, type_organic=0.04,
+            display_weight=0.66, type_scale=0.44, tracking_leading=0.42,
+            radius=0.06, border_weight=0.72, elevation=0.12, ornament_rules=0.86,
+            density=0.32, measure=0.72, alignment=0.02, motion_tempo=0.84, motion_bounce=0.04,
+        ),
+    ),
+    Archetype(
+        id="nordic-birch-cabin",
+        name="Nordic Birch Cabin",
+        phrases=(
+            "Nordic birch cabin in winter",
+            "cozy Scandinavian timber hygge",
+            "warm pale wood and wool blanket",
+            "quiet Stockholm coffee shop",
+            "soft Danish interior design",
+            "clean warm minimalist Nordic home",
+        ),
+        genome=_g(
+            polarity=0.95, ground_depth=0.6, bg_hue_deg=74, bg_chroma=0.26,
+            accent_hue_deg=54, accent_chroma=0.46, accent_lightness=0.44, secondary_hue_shift=0.64,
+            surface_grain=0.3, voice_serif=0.58, type_mono=0.04, type_organic=0.48,
+            display_weight=0.38, type_scale=0.52, tracking_leading=0.72,
+            radius=0.58, border_weight=0.24, elevation=0.28, ornament_rules=0.36,
+            density=0.8, measure=0.48, alignment=0.44, motion_tempo=0.32, motion_bounce=0.22,
+        ),
+    ),
+    Archetype(
+        id="art-deco-cinema",
+        name="Art Deco Cinema",
+        phrases=(
+            "1920s Art Deco cinema marquee",
+            "Great Gatsby obsidian and gold foil",
+            "glamorous geometric jazz age theater",
+            "gilded black lacquer hotel lobby",
+            "opulent Art Deco cocktail menu",
+            "dramatic symmetrical gold on black",
+        ),
+        genome=_g(
+            polarity=0.05, ground_depth=0.88, bg_hue_deg=65, bg_chroma=0.28,
+            accent_hue_deg=82, accent_chroma=0.78, accent_lightness=0.76, secondary_hue_shift=0.56,
+            surface_grain=0.34, voice_serif=0.92, type_mono=0.0, type_organic=0.08,
+            display_weight=0.48, type_scale=0.92, tracking_leading=0.84,
+            radius=0.04, border_weight=0.66, elevation=0.38, ornament_rules=0.98,
+            density=0.76, measure=0.46, alignment=0.96, motion_tempo=0.34, motion_bounce=0.08,
+        ),
+    ),
+    Archetype(
+        id="matcha-kyoto-teahouse",
+        name="Kyoto Matcha Teahouse",
+        phrases=(
+            "Kyoto matcha tea house menu",
+            "soft bamboo paper and ceremonial green tea",
+            "quiet Japanese stationery shop",
+            "warm washi paper and moss ink",
+            "refined Kyoto ceramics studio",
+            "gentle matcha green minimalist layout",
+        ),
+        genome=_g(
+            polarity=0.93, ground_depth=0.46, bg_hue_deg=108, bg_chroma=0.32,
+            accent_hue_deg=136, accent_chroma=0.58, accent_lightness=0.42, secondary_hue_shift=-0.36,
+            surface_grain=0.52, voice_serif=0.86, type_mono=0.06, type_organic=0.46,
+            display_weight=0.32, type_scale=0.58, tracking_leading=0.82,
+            radius=0.3, border_weight=0.24, elevation=0.14, ornament_rules=0.62,
+            density=0.82, measure=0.34, alignment=0.48, motion_tempo=0.22, motion_bounce=0.1,
+        ),
+    ),
+    Archetype(
+        id="desert-terracotta-adobe",
+        name="Desert Terracotta Adobe",
+        phrases=(
+            "Santa Fe desert terracotta adobe",
+            "sun-baked clay and warm canyon ochre",
+            "Moroccan riad plaster walls",
+            "warm earth-tone pottery studio",
+            "Mediterranean terracotta sunset",
+            "organic clay and burnt sienna editorial",
+        ),
+        genome=_g(
+            polarity=0.91, ground_depth=0.36, bg_hue_deg=56, bg_chroma=0.52,
+            accent_hue_deg=34, accent_chroma=0.78, accent_lightness=0.46, secondary_hue_shift=0.72,
+            surface_grain=0.68, voice_serif=0.84, type_mono=0.0, type_organic=0.78,
+            display_weight=0.54, type_scale=0.7, tracking_leading=0.62,
+            radius=0.64, border_weight=0.32, elevation=0.32, ornament_rules=0.58,
+            density=0.66, measure=0.48, alignment=0.5, motion_tempo=0.3, motion_bounce=0.24,
+        ),
+    ),
+    Archetype(
+        id="deep-ocean-biolum",
+        name="Abyssal Bioluminescence",
+        phrases=(
+            "deep ocean bioluminescence",
+            "midnight abyssal sea teal and electric aqua",
+            "underwater marine research display",
+            "luminous jellyfish dark ocean",
+            "cool deep sea nocturnal glow",
+            "submerged sonar blue-green interface",
+        ),
+        genome=_g(
+            polarity=0.06, ground_depth=0.76, bg_hue_deg=226, bg_chroma=0.76,
+            accent_hue_deg=182, accent_chroma=0.88, accent_lightness=0.78, secondary_hue_shift=0.34,
+            surface_grain=0.22, voice_serif=0.22, type_mono=0.36, type_organic=0.52,
+            display_weight=0.36, type_scale=0.6, tracking_leading=0.7,
+            radius=0.74, border_weight=0.28, elevation=0.68, ornament_rules=0.34,
+            density=0.72, measure=0.56, alignment=0.46, motion_tempo=0.22, motion_bounce=0.34,
+        ),
+    ),
+    Archetype(
+        id="constructivist-poster",
+        name="Constructivist Agitprop",
+        phrases=(
+            "Soviet constructivist poster",
+            "Rodchenko red black and newsprint",
+            "avant-garde geometric propaganda print",
+            "bold revolutionary crimson and cream",
+            "sharp angular heavy display poster",
+            "1920s Russian graphic manifesto",
+        ),
+        genome=_g(
+            polarity=0.88, ground_depth=0.26, bg_hue_deg=78, bg_chroma=0.34,
+            accent_hue_deg=25, accent_chroma=0.96, accent_lightness=0.46, secondary_hue_shift=0.22,
+            surface_grain=0.78, voice_serif=0.06, type_mono=0.14, type_organic=0.02,
+            display_weight=0.98, type_scale=0.94, tracking_leading=0.12,
+            radius=0.0, border_weight=0.96, elevation=0.84, ornament_rules=0.9,
+            density=0.24, measure=0.7, alignment=0.04, motion_tempo=0.9, motion_bounce=0.06,
+        ),
+    ),
+    Archetype(
+        id="mac-system-7",
+        name="1990s Classic Desktop",
+        phrases=(
+            "1990s Macintosh System 7 desktop",
+            "retro monochrome pixel OS window",
+            "classic crisp black and white computer GUI",
+            "vintage HyperCard stack",
+            "nostalgic early personal computer interface",
+            "stark 1-bit retro desktop utility",
+        ),
+        genome=_g(
+            polarity=0.95, ground_depth=0.76, bg_hue_deg=240, bg_chroma=0.06,
+            accent_hue_deg=252, accent_chroma=0.54, accent_lightness=0.42, secondary_hue_shift=0.0,
+            surface_grain=0.14, voice_serif=0.14, type_mono=0.72, type_organic=0.1,
+            display_weight=0.68, type_scale=0.28, tracking_leading=0.32,
+            radius=0.06, border_weight=0.84, elevation=0.76, ornament_rules=0.56,
+            density=0.2, measure=0.62, alignment=0.02, motion_tempo=0.96, motion_bounce=0.0,
+        ),
+    ),
+    Archetype(
+        id="teenage-engineering",
+        name="Pocket Synth Hardware",
+        phrases=(
+            "Teenage Engineering OP-1 synthesizer",
+            "tactile Swedish electronic instrument UI",
+            "playful matte off-white with primary color accents",
+            "precision audio sampler interface",
+            "clean technical hardware with bright orange and blue",
+            "modern industrial music gadget",
+        ),
+        genome=_g(
+            polarity=0.94, ground_depth=0.58, bg_hue_deg=210, bg_chroma=0.08,
+            accent_hue_deg=38, accent_chroma=0.94, accent_lightness=0.54, secondary_hue_shift=0.98,
+            surface_grain=0.12, voice_serif=0.04, type_mono=0.68, type_organic=0.18,
+            display_weight=0.58, type_scale=0.42, tracking_leading=0.42,
+            radius=0.34, border_weight=0.54, elevation=0.3, ornament_rules=0.66,
+            density=0.4, measure=0.64, alignment=0.06, motion_tempo=0.86, motion_bounce=0.46,
+        ),
+    ),
+    Archetype(
+        id="vaporwave-mall-94",
+        name="Vaporwave Mall 1994",
+        phrases=(
+            "vaporwave 1994 shopping mall",
+            "retro pastel pink and turquoise synth",
+            "nostalgic Miami pastel sunset aesthetic",
+            "dreamy 90s VHS lavender and cyan",
+            "surreal retro digital paradise",
+            "soft neon pastel nostalgia",
+        ),
+        genome=_g(
+            polarity=0.92, ground_depth=0.42, bg_hue_deg=322, bg_chroma=0.54,
+            accent_hue_deg=194, accent_chroma=0.88, accent_lightness=0.5, secondary_hue_shift=0.82,
+            surface_grain=0.42, voice_serif=0.74, type_mono=0.32, type_organic=0.58,
+            display_weight=0.64, type_scale=0.76, tracking_leading=0.76,
+            radius=0.52, border_weight=0.5, elevation=0.66, ornament_rules=0.72,
+            density=0.58, measure=0.56, alignment=0.88, motion_tempo=0.28, motion_bounce=0.52,
+        ),
+    ),
+    Archetype(
+        id="scandi-clinical-lab",
+        name="Clinical Biotech Lab",
+        phrases=(
+            "clean clinical Scandinavian laboratory",
+            "sterile medical instrument interface",
+            "crisp ice-white diagnostic dashboard",
+            "precise pharmaceutical packaging",
+            "cold sterile cyan and white science",
+            "ultra-clean analytical workspace",
+        ),
+        genome=_g(
+            polarity=0.99, ground_depth=0.98, bg_hue_deg=216, bg_chroma=0.14,
+            accent_hue_deg=226, accent_chroma=0.68, accent_lightness=0.46, secondary_hue_shift=-0.22,
+            surface_grain=0.0, voice_serif=0.02, type_mono=0.26, type_organic=0.0,
+            display_weight=0.46, type_scale=0.34, tracking_leading=0.48,
+            radius=0.24, border_weight=0.36, elevation=0.12, ornament_rules=0.24,
+            density=0.56, measure=0.74, alignment=0.02, motion_tempo=0.8, motion_bounce=0.0,
+        ),
+    ),
+    Archetype(
+        id="espresso-chalkboard",
+        name="Espresso Roastery",
+        phrases=(
+            "specialty espresso roastery chalkboard",
+            "dark roasted coffee bean packaging",
+            "warm charcoal cafe menu with caramel ink",
+            "artisanal dark bistro wine list",
+            "cozy matte black coffee shop",
+            "rich dark cocoa and cream serif",
+        ),
+        genome=_g(
+            polarity=0.07, ground_depth=0.54, bg_hue_deg=52, bg_chroma=0.38,
+            accent_hue_deg=66, accent_chroma=0.62, accent_lightness=0.72, secondary_hue_shift=-0.28,
+            surface_grain=0.74, voice_serif=0.82, type_mono=0.12, type_organic=0.72,
+            display_weight=0.62, type_scale=0.66, tracking_leading=0.54,
+            radius=0.36, border_weight=0.44, elevation=0.28, ornament_rules=0.74,
+            density=0.54, measure=0.46, alignment=0.56, motion_tempo=0.38, motion_bounce=0.24,
+        ),
+    ),
+    Archetype(
+        id="acid-techno-flyer",
+        name="Berlin Acid Techno",
+        phrases=(
+            "Berlin underground techno club flyer",
+            "acid lime green on pitch black",
+            "aggressive rave poster typography",
+            "high-voltage neon chartreuse dark mode",
+            "kinetic brutalist electronic music",
+            "cyber rave glitch aesthetic",
+        ),
+        genome=_g(
+            polarity=0.02, ground_depth=0.98, bg_hue_deg=128, bg_chroma=0.16,
+            accent_hue_deg=124, accent_chroma=1.0, accent_lightness=0.84, secondary_hue_shift=-0.86,
+            surface_grain=0.48, voice_serif=0.04, type_mono=0.62, type_organic=0.14,
+            display_weight=0.98, type_scale=0.9, tracking_leading=0.14,
+            radius=0.0, border_weight=0.88, elevation=0.74, ornament_rules=0.54,
+            density=0.24, measure=0.74, alignment=0.04, motion_tempo=0.96, motion_bounce=0.44,
+        ),
+    ),
+    Archetype(
+        id="solarpunk-greenhouse",
+        name="Solarpunk Conservatory",
+        phrases=(
+            "solarpunk botanical greenhouse",
+            "optimistic sunlit glass conservatory",
+            "lush emerald leaf and golden honey future",
+            "eco-futurist organic architecture",
+            "bright hopeful botanical technology",
+            "warm solar gold and thriving green",
+        ),
+        genome=_g(
+            polarity=0.96, ground_depth=0.62, bg_hue_deg=102, bg_chroma=0.42,
+            accent_hue_deg=142, accent_chroma=0.8, accent_lightness=0.46, secondary_hue_shift=-0.38,
+            surface_grain=0.24, voice_serif=0.68, type_mono=0.08, type_organic=0.84,
+            display_weight=0.52, type_scale=0.66, tracking_leading=0.64,
+            radius=0.82, border_weight=0.3, elevation=0.46, ornament_rules=0.66,
+            density=0.72, measure=0.56, alignment=0.46, motion_tempo=0.48, motion_bounce=0.62,
+        ),
+    ),
+    Archetype(
+        id="noir-detective-pulp",
+        name="Film Noir Pulp",
+        phrases=(
+            "1940s film noir detective novel",
+            "rain-slicked monochrome shadows and blood crimson",
+            "moody hardboiled cinema title card",
+            "high contrast smoke charcoal and scarlet",
+            "dramatic mysterious midnight thriller",
+            "vintage noir mystery paperback",
+        ),
+        genome=_g(
+            polarity=0.04, ground_depth=0.92, bg_hue_deg=260, bg_chroma=0.1,
+            accent_hue_deg=24, accent_chroma=0.86, accent_lightness=0.62, secondary_hue_shift=0.12,
+            surface_grain=0.82, voice_serif=0.92, type_mono=0.18, type_organic=0.16,
+            display_weight=0.74, type_scale=0.82, tracking_leading=0.46,
+            radius=0.04, border_weight=0.58, elevation=0.64, ornament_rules=0.8,
+            density=0.52, measure=0.42, alignment=0.18, motion_tempo=0.3, motion_bounce=0.04,
+        ),
+    ),
+    Archetype(
+        id="french-patisserie",
+        name="Parisian Patisserie",
+        phrases=(
+            "vintage French patisserie box",
+            "pastel pistachio buttercream and rose",
+            "charming Parisian bakery menu",
+            "delicate blush cream and raspberry serif",
+            "sweet romantic European cafe",
+            "soft warm meringue and gold typography",
+        ),
+        genome=_g(
+            polarity=0.97, ground_depth=0.64, bg_hue_deg=44, bg_chroma=0.34,
+            accent_hue_deg=8, accent_chroma=0.66, accent_lightness=0.48, secondary_hue_shift=0.76,
+            surface_grain=0.28, voice_serif=0.96, type_mono=0.0, type_organic=0.82,
+            display_weight=0.34, type_scale=0.74, tracking_leading=0.72,
+            radius=0.76, border_weight=0.26, elevation=0.34, ornament_rules=0.88,
+            density=0.76, measure=0.42, alignment=0.92, motion_tempo=0.34, motion_bounce=0.48,
+        ),
+    ),
+    Archetype(
+        id="academic-latex-monograph",
+        name="Academic Monograph",
+        phrases=(
+            "academic LaTeX mathematics paper",
+            "classic university press monograph",
+            "scholarly white page with serif footnotes",
+            "serious research journal typography",
+            "traditional textbook and theorem proof",
+            "austere intellectual essay paper",
+        ),
+        genome=_g(
+            polarity=0.98, ground_depth=0.9, bg_hue_deg=90, bg_chroma=0.06,
+            accent_hue_deg=254, accent_chroma=0.44, accent_lightness=0.38, secondary_hue_shift=-0.16,
+            surface_grain=0.08, voice_serif=0.98, type_mono=0.08, type_organic=0.06,
+            display_weight=0.42, type_scale=0.46, tracking_leading=0.66,
+            radius=0.04, border_weight=0.34, elevation=0.0, ornament_rules=0.76,
+            density=0.58, measure=0.56, alignment=0.06, motion_tempo=0.42, motion_bounce=0.0,
+        ),
+    ),
+    Archetype(
+        id="obsidian-luxury-supercar",
+        name="Obsidian Carbon Luxury",
+        phrases=(
+            "obsidian carbon fiber luxury supercar",
+            "sleek matte black titanium and ember red",
+            "ultra-premium dark watchmaking interface",
+            "stealth aerospace matte obsidian",
+            "executive dark mode precision instrument",
+            "minimalist dark chrome luxury",
+        ),
+        genome=_g(
+            polarity=0.03, ground_depth=0.96, bg_hue_deg=245, bg_chroma=0.1,
+            accent_hue_deg=28, accent_chroma=0.84, accent_lightness=0.66, secondary_hue_shift=0.18,
+            surface_grain=0.08, voice_serif=0.08, type_mono=0.22, type_organic=0.0,
+            display_weight=0.34, type_scale=0.72, tracking_leading=0.74,
+            radius=0.14, border_weight=0.32, elevation=0.54, ornament_rules=0.48,
+            density=0.74, measure=0.62, alignment=0.24, motion_tempo=0.68, motion_bounce=0.04,
+        ),
+    ),
+    Archetype(
+        id="sun-bleached-surf-zine",
+        name="Sun-Bleached Surf Zine",
+        phrases=(
+            "1970s California sun-bleached surf zine",
+            "warm coastal sand ocean turquoise and tangerine",
+            "laid-back beach magazine",
+            "saltwater faded summer poster",
+            "sunny retro coastal typography",
+            "warm breezy surf shop flyer",
+        ),
+        genome=_g(
+            polarity=0.94, ground_depth=0.44, bg_hue_deg=86, bg_chroma=0.48,
+            accent_hue_deg=202, accent_chroma=0.82, accent_lightness=0.48, secondary_hue_shift=-0.88,
+            surface_grain=0.64, voice_serif=0.42, type_mono=0.06, type_organic=0.94,
+            display_weight=0.78, type_scale=0.74, tracking_leading=0.44,
+            radius=0.68, border_weight=0.42, elevation=0.44, ornament_rules=0.52,
+            density=0.56, measure=0.54, alignment=0.52, motion_tempo=0.5, motion_bounce=0.78,
+        ),
+    ),
+    Archetype(
+        id="cybernetic-hud-telemetry",
+        name="Orbital HUD Telemetry",
+        phrases=(
+            "sci-fi spacecraft HUD telemetry",
+            "amber radar tactical cockpit display",
+            "retro-futuristic Alien Nostromo computer",
+            "warm orange-amber CRT spaceship monitor",
+            "dense orbital flight telemetry dark screen",
+            "cassette futurism amber terminal",
+        ),
+        genome=_g(
+            polarity=0.04, ground_depth=0.9, bg_hue_deg=60, bg_chroma=0.28,
+            accent_hue_deg=68, accent_chroma=0.92, accent_lightness=0.78, secondary_hue_shift=-0.22,
+            surface_grain=0.36, voice_serif=0.02, type_mono=0.98, type_organic=0.02,
+            display_weight=0.58, type_scale=0.36, tracking_leading=0.36,
+            radius=0.04, border_weight=0.66, elevation=0.14, ornament_rules=0.78,
+            density=0.22, measure=0.78, alignment=0.02, motion_tempo=0.92, motion_bounce=0.04,
+        ),
+    ),
+    Archetype(
+        id="bauhaus-primary-school",
+        name="Bauhaus Geometric",
+        phrases=(
+            "Bauhaus primary colors geometric",
+            "Weimar red yellow blue modernist poster",
+            "bold geometric shapes on warm paper",
+            "Kandinsky playful modernist grid",
+            "primary color graphic design exhibition",
+            "structured yet playful modernist blocks",
+        ),
+        genome=_g(
+            polarity=0.94, ground_depth=0.56, bg_hue_deg=84, bg_chroma=0.22,
+            accent_hue_deg=258, accent_chroma=0.92, accent_lightness=0.46, secondary_hue_shift=-0.92,
+            surface_grain=0.28, voice_serif=0.06, type_mono=0.08, type_organic=0.18,
+            display_weight=0.86, type_scale=0.78, tracking_leading=0.24,
+            radius=0.12, border_weight=0.84, elevation=0.54, ornament_rules=0.86,
+            density=0.46, measure=0.62, alignment=0.08, motion_tempo=0.74, motion_bounce=0.36,
+        ),
+    ),
+    Archetype(
+        id="emerald-art-nouveau",
+        name="Emerald Art Nouveau",
+        phrases=(
+            "emerald Art Nouveau botanical poster",
+            "Alphonse Mucha ornate jade and gold",
+            "deep forest green velvet and gilded serif",
+            "romantic Belle Epoque literary journal",
+            "lush dark emerald and warm brass",
+            "ornate botanical nocturnal luxury",
+        ),
+        genome=_g(
+            polarity=0.09, ground_depth=0.48, bg_hue_deg=158, bg_chroma=0.76,
+            accent_hue_deg=86, accent_chroma=0.72, accent_lightness=0.76, secondary_hue_shift=-0.38,
+            surface_grain=0.48, voice_serif=0.98, type_mono=0.0, type_organic=0.78,
+            display_weight=0.44, type_scale=0.84, tracking_leading=0.72,
+            radius=0.62, border_weight=0.46, elevation=0.42, ornament_rules=0.98,
+            density=0.72, measure=0.46, alignment=0.88, motion_tempo=0.24, motion_bounce=0.22,
+        ),
+    ),
+    Archetype(
+        id="pacific-northwest-pine",
+        name="Rainy Pacific Northwest",
+        phrases=(
+            "rainy Pacific Northwest pine forest",
+            "foggy Seattle misty slate and cedar",
+            "damp moss green and overcast grey",
+            "cozy rainy cabin in Oregon woods",
+            "cool misty evergreen editorial",
+            "muted pine slate and warm cedar wood",
+        ),
+        genome=_g(
+            polarity=0.14, ground_depth=0.28, bg_hue_deg=182, bg_chroma=0.42,
+            accent_hue_deg=142, accent_chroma=0.52, accent_lightness=0.7, secondary_hue_shift=-0.52,
+            surface_grain=0.52, voice_serif=0.78, type_mono=0.06, type_organic=0.54,
+            display_weight=0.42, type_scale=0.58, tracking_leading=0.76,
+            radius=0.44, border_weight=0.28, elevation=0.32, ornament_rules=0.48,
+            density=0.74, measure=0.48, alignment=0.42, motion_tempo=0.22, motion_bounce=0.14,
+        ),
+    ),
+    Archetype(
+        id="raw-newspaper-broadsheet",
+        name="Newspaper Broadsheet",
+        phrases=(
+            "classic printed newspaper broadsheet",
+            "New York Times ink on grey newsprint",
+            "dense authoritative journalism column",
+            "traditional printed daily gazette",
+            "black ink serif on textured newsprint",
+            "serious investigative press editorial",
+        ),
+        genome=_g(
+            polarity=0.88, ground_depth=0.26, bg_hue_deg=88, bg_chroma=0.14,
+            accent_hue_deg=240, accent_chroma=0.22, accent_lightness=0.36, secondary_hue_shift=0.0,
+            surface_grain=0.62, voice_serif=0.98, type_mono=0.0, type_organic=0.14,
+            display_weight=0.78, type_scale=0.84, tracking_leading=0.36,
+            radius=0.0, border_weight=0.64, elevation=0.0, ornament_rules=0.94,
+            density=0.32, measure=0.46, alignment=0.04, motion_tempo=0.64, motion_bounce=0.0,
+        ),
+    ),
+    Archetype(
+        id="velvet-jazz-lounge",
+        name="Velvet Jazz Lounge",
+        phrases=(
+            "smoky velvet jazz lounge at midnight",
+            "Blue Note vinyl record sleeve",
+            "deep burgundy plum and warm saxophone gold",
+            "intimate subterranean jazz club",
+            "sultry nocturnal wine-red and amber",
+            "warm soulful late night music",
+        ),
+        genome=_g(
+            polarity=0.07, ground_depth=0.58, bg_hue_deg=352, bg_chroma=0.62,
+            accent_hue_deg=78, accent_chroma=0.78, accent_lightness=0.76, secondary_hue_shift=-0.42,
+            surface_grain=0.58, voice_serif=0.86, type_mono=0.06, type_organic=0.68,
+            display_weight=0.52, type_scale=0.76, tracking_leading=0.68,
+            radius=0.48, border_weight=0.32, elevation=0.48, ornament_rules=0.72,
+            density=0.66, measure=0.44, alignment=0.52, motion_tempo=0.2, motion_bounce=0.32,
+        ),
+    ),
+    Archetype(
+        id="brushed-titanium-spatial",
+        name="Spatial Glass OS",
+        phrases=(
+            "modern frosted glass spatial OS",
+            "Apple Vision brushed titanium minimalism",
+            "airy translucent silver and cobalt blue",
+            "silky smooth contemporary software",
+            "clean rounded futuristic light mode",
+            "refined neo-minimalist tech product",
+        ),
+        genome=_g(
+            polarity=0.96, ground_depth=0.8, bg_hue_deg=242, bg_chroma=0.12,
+            accent_hue_deg=254, accent_chroma=0.76, accent_lightness=0.52, secondary_hue_shift=0.36,
+            surface_grain=0.02, voice_serif=0.06, type_mono=0.04, type_organic=0.22,
+            display_weight=0.48, type_scale=0.54, tracking_leading=0.52,
+            radius=0.84, border_weight=0.22, elevation=0.64, ornament_rules=0.22,
+            density=0.7, measure=0.6, alignment=0.38, motion_tempo=0.58, motion_bounce=0.36,
+        ),
+    ),
+    Archetype(
+        id="candy-pop-arcade",
+        name="Candy Pop Toy",
+        phrases=(
+            "playful candy pop toy interface",
+            "cheerful Nintendo bubble gum pink and yellow",
+            "bouncy joyful children's app",
+            "bright colorful sticker book aesthetic",
+            "super friendly chunky rounded playful UI",
+            "whimsical arcade candy colors",
+        ),
+        genome=_g(
+            polarity=0.96, ground_depth=0.64, bg_hue_deg=96, bg_chroma=0.36,
+            accent_hue_deg=346, accent_chroma=0.96, accent_lightness=0.52, secondary_hue_shift=0.72,
+            surface_grain=0.08, voice_serif=0.16, type_mono=0.04, type_organic=1.0,
+            display_weight=0.86, type_scale=0.72, tracking_leading=0.42,
+            radius=1.0, border_weight=0.62, elevation=0.62, ornament_rules=0.48,
+            density=0.54, measure=0.54, alignment=0.84, motion_tempo=0.74, motion_bounce=1.0,
+        ),
+    ),
+    Archetype(
+        id="kodak-portra-analog",
+        name="Kodak Portra 400",
+        phrases=(
+            "warm Kodak Portra 400 film photography",
+            "golden hour analog photo book",
+            "nostalgic sun-drenched cream and muted amber",
+            "soft 35mm film grain editorial",
+            "gentle nostalgic summer memory",
+            "warm pastel film photograph",
+        ),
+        genome=_g(
+            polarity=0.93, ground_depth=0.46, bg_hue_deg=76, bg_chroma=0.42,
+            accent_hue_deg=48, accent_chroma=0.62, accent_lightness=0.48, secondary_hue_shift=0.86,
+            surface_grain=0.76, voice_serif=0.78, type_mono=0.14, type_organic=0.64,
+            display_weight=0.42, type_scale=0.64, tracking_leading=0.7,
+            radius=0.32, border_weight=0.22, elevation=0.28, ornament_rules=0.54,
+            density=0.74, measure=0.48, alignment=0.48, motion_tempo=0.28, motion_bounce=0.2,
+        ),
+    ),
+    Archetype(
+        id="alabaster-museum",
+        name="Alabaster Art Museum",
+        phrases=(
+            "contemporary white-cube art gallery",
+            "alabaster museum wall placard",
+            "ultra-spacious sculpture exhibition",
+            "quiet architectural minimalism",
+            "serene gallery space with crisp sans",
+            "museum monograph with huge whitespace",
+        ),
+        genome=_g(
+            polarity=0.99, ground_depth=0.94, bg_hue_deg=85, bg_chroma=0.05,
+            accent_hue_deg=240, accent_chroma=0.16, accent_lightness=0.36, secondary_hue_shift=0.0,
+            surface_grain=0.06, voice_serif=0.18, type_mono=0.04, type_organic=0.08,
+            display_weight=0.24, type_scale=0.68, tracking_leading=0.88,
+            radius=0.04, border_weight=0.16, elevation=0.04, ornament_rules=0.28,
+            density=0.98, measure=0.44, alignment=0.48, motion_tempo=0.18, motion_bounce=0.0,
+        ),
+    ),
+    Archetype(
+        id="gothic-manuscript",
+        name="Illuminated Manuscript",
+        phrases=(
+            "medieval illuminated manuscript",
+            "aged parchment with crimson and cobalt ink",
+            "dramatic gothic cathedral book",
+            "ornate historic chronicle with large drop caps",
+            "ancient library vellum codex",
+            "ceremonial abbey scripture",
+        ),
+        genome=_g(
+            polarity=0.87, ground_depth=0.2, bg_hue_deg=78, bg_chroma=0.58,
+            accent_hue_deg=22, accent_chroma=0.82, accent_lightness=0.4, secondary_hue_shift=-0.72,
+            surface_grain=0.88, voice_serif=1.0, type_mono=0.0, type_organic=0.42,
+            display_weight=0.68, type_scale=0.88, tracking_leading=0.62,
+            radius=0.08, border_weight=0.64, elevation=0.22, ornament_rules=1.0,
+            density=0.62, measure=0.38, alignment=0.88, motion_tempo=0.18, motion_bounce=0.04,
+        ),
+    ),
+    Archetype(
+        id="coral-reef-tropical",
+        name="Tropical Coral Lagoon",
+        phrases=(
+            "vibrant coral reef lagoon",
+            "bright turquoise water and warm coral",
+            "energetic tropical summer resort",
+            "playful island sunshine palette",
+            "fresh aqua and flamingo editorial",
+            "lively warm coastal vacation",
+        ),
+        genome=_g(
+            polarity=0.95, ground_depth=0.6, bg_hue_deg=186, bg_chroma=0.32,
+            accent_hue_deg=24, accent_chroma=0.9, accent_lightness=0.52, secondary_hue_shift=0.88,
+            surface_grain=0.18, voice_serif=0.52, type_mono=0.0, type_organic=0.88,
+            display_weight=0.66, type_scale=0.68, tracking_leading=0.54,
+            radius=0.86, border_weight=0.28, elevation=0.48, ornament_rules=0.48,
+            density=0.64, measure=0.56, alignment=0.58, motion_tempo=0.62, motion_bounce=0.82,
+        ),
+    ),
+    Archetype(
+        id="arctic-aurora-night",
+        name="Arctic Aurora Night",
+        phrases=(
+            "Icelandic aurora borealis night sky",
+            "polar midnight indigo with glowing emerald aurora",
+            "crisp frozen arctic night",
+            "shimmering northern lights dark theme",
+            "cold starry Nordic winter darkness",
+            "glacial slate and luminous teal-green",
+        ),
+        genome=_g(
+            polarity=0.05, ground_depth=0.8, bg_hue_deg=258, bg_chroma=0.54,
+            accent_hue_deg=162, accent_chroma=0.86, accent_lightness=0.8, secondary_hue_shift=0.66,
+            surface_grain=0.24, voice_serif=0.28, type_mono=0.14, type_organic=0.24,
+            display_weight=0.32, type_scale=0.68, tracking_leading=0.82,
+            radius=0.42, border_weight=0.26, elevation=0.56, ornament_rules=0.42,
+            density=0.82, measure=0.52, alignment=0.72, motion_tempo=0.2, motion_bounce=0.14,
+        ),
+    ),
+    Archetype(
+        id="autumn-orchard",
+        name="Autumn Cider Orchard",
+        phrases=(
+            "crisp October autumn orchard",
+            "burnt maple leaves pumpkin and chestnut",
+            "cozy fall harvest magazine",
+            "warm amber cider and golden wheat",
+            "nostalgic New England autumn essay",
+            "rust orange and warm cream storybook",
+        ),
+        genome=_g(
+            polarity=0.91, ground_depth=0.38, bg_hue_deg=72, bg_chroma=0.48,
+            accent_hue_deg=40, accent_chroma=0.84, accent_lightness=0.46, secondary_hue_shift=0.24,
+            surface_grain=0.56, voice_serif=0.9, type_mono=0.0, type_organic=0.74,
+            display_weight=0.56, type_scale=0.68, tracking_leading=0.64,
+            radius=0.52, border_weight=0.36, elevation=0.3, ornament_rules=0.7,
+            density=0.64, measure=0.48, alignment=0.48, motion_tempo=0.34, motion_bounce=0.32,
+        ),
+    ),
+    Archetype(
+        id="lavender-dream-journal",
+        name="Twilight Lavender Journal",
+        phrases=(
+            "dreamy twilight lavender diary",
+            "soft dusk violet and misty lilac",
+            "poetic pastel purple personal blog",
+            "gentle introspective evening notebook",
+            "calm periwinkle and plum serif",
+            "ethereal soft lilac reading space",
+        ),
+        genome=_g(
+            polarity=0.93, ground_depth=0.48, bg_hue_deg=296, bg_chroma=0.42,
+            accent_hue_deg=304, accent_chroma=0.68, accent_lightness=0.46, secondary_hue_shift=-0.46,
+            surface_grain=0.24, voice_serif=0.84, type_mono=0.0, type_organic=0.78,
+            display_weight=0.34, type_scale=0.62, tracking_leading=0.8,
+            radius=0.78, border_weight=0.24, elevation=0.44, ornament_rules=0.54,
+            density=0.78, measure=0.42, alignment=0.78, motion_tempo=0.2, motion_bounce=0.36,
+        ),
+    ),
+    Archetype(
+        id="industrial-warning-depot",
+        name="Industrial Caution Depot",
+        phrases=(
+            "industrial warehouse caution yellow and steel",
+            "heavy machinery safety signage",
+            "construction blueprint hazard yellow on dark charcoal",
+            "rugged utilitarian industrial logistics",
+            "bold safety amber dark workshop",
+            "sharp mechanical factory floor",
+        ),
+        genome=_g(
+            polarity=0.08, ground_depth=0.66, bg_hue_deg=240, bg_chroma=0.14,
+            accent_hue_deg=92, accent_chroma=0.96, accent_lightness=0.82, secondary_hue_shift=-0.34,
+            surface_grain=0.54, voice_serif=0.04, type_mono=0.74, type_organic=0.02,
+            display_weight=0.92, type_scale=0.64, tracking_leading=0.2,
+            radius=0.0, border_weight=0.92, elevation=0.78, ornament_rules=0.72,
+            density=0.26, measure=0.74, alignment=0.02, motion_tempo=0.9, motion_bounce=0.08,
+        ),
+    ),
+    Archetype(
+        id="midnight-plum-synth",
+        name="Midnight Plum Studio",
+        phrases=(
+            "modern creative developer dark theme",
+            "deep plum indigo with warm coral glow",
+            "cozy dark mode design tool",
+            "sleek Linear-inspired nocturnal violet",
+            "polished dark studio interface",
+            "refined dark slate with soft neon accent",
+        ),
+        genome=_g(
+            polarity=0.06, ground_depth=0.78, bg_hue_deg=278, bg_chroma=0.42,
+            accent_hue_deg=284, accent_chroma=0.76, accent_lightness=0.72, secondary_hue_shift=0.32,
+            surface_grain=0.1, voice_serif=0.08, type_mono=0.16, type_organic=0.18,
+            display_weight=0.56, type_scale=0.54, tracking_leading=0.48,
+            radius=0.52, border_weight=0.34, elevation=0.58, ornament_rules=0.32,
+            density=0.56, measure=0.6, alignment=0.12, motion_tempo=0.68, motion_bounce=0.24,
+        ),
+    ),
+    Archetype(
+        id="tuscan-olive-vineyard",
+        name="Tuscan Olive Press",
+        phrases=(
+            "Tuscan olive oil bottle label",
+            "warm limestone cream and deep olive green",
+            "sunlit Italian countryside trattoria",
+            "classic Mediterranean serif on textured paper",
+            "earthy olive ochre and espresso ink",
+            "rustic Italian culinary journal",
+        ),
+        genome=_g(
+            polarity=0.92, ground_depth=0.4, bg_hue_deg=88, bg_chroma=0.4,
+            accent_hue_deg=116, accent_chroma=0.58, accent_lightness=0.42, secondary_hue_shift=-0.42,
+            surface_grain=0.66, voice_serif=0.94, type_mono=0.0, type_organic=0.62,
+            display_weight=0.48, type_scale=0.74, tracking_leading=0.68,
+            radius=0.28, border_weight=0.38, elevation=0.22, ornament_rules=0.84,
+            density=0.68, measure=0.46, alignment=0.84, motion_tempo=0.3, motion_bounce=0.18,
+        ),
+    ),
+]
+
+
+# Ambiguous / high-level prompts intentionally map to MULTIPLE distinct archetypes
+# so the Conditional Flow Matching head learns sharp multi-modal distributions
+# (distinct valid themes per noise seed instead of muddy averages).
+MULTIMODAL_CONCEPTS: dict[str, tuple[str, ...]] = {
+    "retro": ("hifi-manual-1974", "mac-system-7", "risograph-zine", "vaporwave-mall-94", "apollo-flight-manual"),
+    "vintage": ("hifi-manual-1974", "kodak-portra-analog", "candlelit-library", "gothic-manuscript", "sun-bleached-surf-zine"),
+    "cozy": ("candlelit-library", "nordic-birch-cabin", "espresso-chalkboard", "autumn-orchard", "miyazaki-morning"),
+    "minimalist": ("swiss-railway", "alabaster-museum", "monastic-stone", "dieter-rams-braun", "scandi-clinical-lab"),
+    "minimal": ("alabaster-museum", "monastic-stone", "swiss-railway", "obsidian-luxury-supercar"),
+    "futuristic": ("rainy-shibuya-2am", "brushed-titanium-spatial", "cybernetic-hud-telemetry", "deep-ocean-biolum", "solarpunk-greenhouse"),
+    "cyberpunk": ("rainy-shibuya-2am", "nocturnal-terminal", "acid-techno-flyer", "cybernetic-hud-telemetry"),
+    "editorial": ("haute-editorial", "cambium-botanical", "raw-newspaper-broadsheet", "academic-latex-monograph", "kodak-portra-analog"),
+    "playful": ("miyazaki-morning", "candy-pop-arcade", "risograph-zine", "coral-reef-tropical", "sun-bleached-surf-zine"),
+    "luxury": ("haute-editorial", "art-deco-cinema", "obsidian-luxury-supercar", "emerald-art-nouveau", "velvet-jazz-lounge"),
+    "organic": ("cambium-botanical", "desert-terracotta-adobe", "matcha-kyoto-teahouse", "solarpunk-greenhouse", "tuscan-olive-vineyard"),
+    "brutalist": ("brutalist-concrete", "constructivist-poster", "acid-techno-flyer", "industrial-warning-depot"),
+    "technical": ("hifi-manual-1974", "apollo-flight-manual", "midnight-blueprint", "nocturnal-terminal", "teenage-engineering"),
+    "dark mode": ("nocturnal-terminal", "candlelit-library", "midnight-plum-synth", "obsidian-luxury-supercar", "rainy-shibuya-2am"),
+    "light mode": ("cambium-botanical", "swiss-railway", "nordic-birch-cabin", "brushed-titanium-spatial", "alabaster-museum"),
+    "calm": ("monastic-stone", "alabaster-museum", "matcha-kyoto-teahouse", "nordic-birch-cabin", "lavender-dream-journal"),
+    "zen": ("monastic-stone", "matcha-kyoto-teahouse", "pacific-northwest-pine"),
+    "bold": ("brutalist-concrete", "constructivist-poster", "swiss-railway", "risograph-zine", "bauhaus-primary-school"),
+    "warm": ("candlelit-library", "desert-terracotta-adobe", "autumn-orchard", "espresso-chalkboard", "kodak-portra-analog"),
+    "cool": ("midnight-blueprint", "scandi-clinical-lab", "deep-ocean-biolum", "arctic-aurora-night", "brushed-titanium-spatial"),
+    "japanese": ("hifi-manual-1974", "matcha-kyoto-teahouse", "monastic-stone", "miyazaki-morning", "rainy-shibuya-2am"),
+    "literary": ("candlelit-library", "cambium-botanical", "academic-latex-monograph", "gothic-manuscript", "raw-newspaper-broadsheet"),
+    "music": ("hifi-manual-1974", "velvet-jazz-lounge", "teenage-engineering", "acid-techno-flyer"),
+    "nature": ("cambium-botanical", "pacific-northwest-pine", "desert-terracotta-adobe", "coral-reef-tropical", "solarpunk-greenhouse"),
+    "space": ("apollo-flight-manual", "cybernetic-hud-telemetry", "arctic-aurora-night", "obsidian-luxury-supercar"),
+}
+
+
+def build_all_archetypes() -> list[Archetype]:
+    """Load the 12 Golden Anchors from schema/anchors.json + 38 authored worlds = 50 total."""
+    archetypes: list[Archetype] = []
+    for raw in load_golden_anchors():
+        aid = raw["id"]
+        extra = GOLDEN_EXTRA_PHRASES.get(aid, ())
+        phrases = tuple(dict.fromkeys((raw["name"], raw["prompt"], *extra)))
+        archetypes.append(
+            Archetype(
+                id=aid,
+                name=raw["name"],
+                phrases=phrases,
+                genome=raw["genome"],
+                hue_jitter_deg=10.0,
+                is_golden=True,
+            )
+        )
+    archetypes.extend(ADDITIONAL_ARCHETYPES)
+    return archetypes
+
+
+def sample_archetype_vector(
+    arch: Archetype,
+    rng: np.random.Generator,
+    jitter_scale: float = 1.0,
+) -> np.ndarray:
+    """Sample a cohesive variant near an archetype while strictly avoiding mid-grey mud."""
+    base = friendly_to_vector(arch.genome)
+    if jitter_scale <= 0.0:
+        return base
+
+    out = base.copy()
+    # Small bounded Gaussian noise on non-circular, non-polarity scalars
+    for name, sigma in (
+        ("ground_depth", 0.07),
+        ("bg_chroma", 0.06),
+        ("accent_chroma", 0.07),
+        ("accent_lightness", 0.07),
+        ("secondary_hue_shift", 0.10),
+        ("surface_grain", 0.06),
+        ("voice_serif", 0.04),
+        ("type_mono", 0.04),
+        ("type_organic", 0.06),
+        ("display_weight", 0.06),
+        ("type_scale", 0.06),
+        ("tracking_leading", 0.06),
+        ("radius", 0.06),
+        ("border_weight", 0.06),
+        ("elevation", 0.06),
+        ("ornament_rules", 0.06),
+        ("density", 0.06),
+        ("measure", 0.06),
+        ("alignment", 0.05),
+        ("motion_tempo", 0.06),
+        ("motion_bounce", 0.06),
+    ):
+        idx = KEY_TO_IDX[name]
+        out[idx] += float(rng.normal(0.0, sigma * jitter_scale))
+
+    # Keep polarity firmly dark or firmly light (never mid-grey mud)
+    p_idx = KEY_TO_IDX["polarity"]
+    p0 = float(base[p_idx])
+    if p0 < 0.5:
+        out[p_idx] = float(np.clip(p0 + rng.normal(0.0, 0.03 * jitter_scale), 0.02, 0.18))
+    else:
+        out[p_idx] = float(np.clip(p0 + rng.normal(0.0, 0.03 * jitter_scale), 0.80, 0.99))
+
+    # Circular hue jitter
+    bg_h = unit_to_deg(float(base[KEY_TO_IDX["bg_hue_cos"]]), float(base[KEY_TO_IDX["bg_hue_sin"]]))
+    ac_h = unit_to_deg(float(base[KEY_TO_IDX["accent_hue_cos"]]), float(base[KEY_TO_IDX["accent_hue_sin"]]))
+    bg_h2 = (bg_h + float(rng.normal(0.0, arch.hue_jitter_deg * 0.7 * jitter_scale))) % 360.0
+    ac_h2 = (ac_h + float(rng.normal(0.0, arch.hue_jitter_deg * jitter_scale))) % 360.0
+    out[KEY_TO_IDX["bg_hue_cos"]], out[KEY_TO_IDX["bg_hue_sin"]] = deg_to_unit(bg_h2)
+    out[KEY_TO_IDX["accent_hue_cos"]], out[KEY_TO_IDX["accent_hue_sin"]] = deg_to_unit(ac_h2)
+
+    return clamp_vector(out)

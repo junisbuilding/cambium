@@ -1,0 +1,330 @@
+{
+  "unseen_absolute": [
+    {
+      "prompt": "rainy Lisbon tram ticket",
+      "expected_dark": false,
+      "notes": "warm vintage European print"
+    },
+    {
+      "prompt": "midnight Tokyo jazz vinyl sleeve",
+      "expected_dark": true,
+      "notes": "nocturnal atmospheric editorial"
+    },
+    {
+      "prompt": "1984 IBM technical binder",
+      "expected_dark": false,
+      "notes": "crisp utilitarian mono/sans technical"
+    },
+    {
+      "prompt": "quiet Copenhagen bakery menu",
+      "expected_dark": false,
+      "notes": "spacious warm Nordic craft"
+    },
+    {
+      "prompt": "glowing amber submarine sonar",
+      "expected_dark": true,
+      "notes": "dark technical amber mono HUD"
+    },
+    {
+      "prompt": "sterile Swiss watchmaker bench",
+      "expected_dark": false,
+      "notes": "stark clean precision sans"
+    },
+    {
+      "prompt": "sun-warmed terracotta courtyard",
+      "expected_dark": false,
+      "notes": "earthy warm clay organic"
+    },
+    {
+      "prompt": "candy-colored 80s arcade cabinet",
+      "expected_dark": null,
+      "notes": "vibrant playful high chroma"
+    },
+    {
+      "prompt": "ancient Oxford Latin lexicon",
+      "expected_dark": false,
+      "notes": "classic serif literary"
+    },
+    {
+      "prompt": "underground cyberpunk hacker terminal",
+      "expected_dark": true,
+      "notes": "dark sharp monospace neon"
+    }
+  ],
+  "multimodal_probes": [
+    "retro",
+    "cozy",
+    "minimalist",
+    "futuristic",
+    "editorial",
+    "playful",
+    "luxury",
+    "brutalist"
+  ],
+  "nudge_probes": [
+    {
+      "name": "warm-nocturnal-terminal",
+      "anchor_id": "nocturnal-terminal",
+      "z_curr": [
+        0.05,
+        0.86,
+        -0.99619,
+        0.08716,
+        0.22,
+        -0.88295,
+        0.46947,
+        0.86,
+        0.78,
+        -0.45,
+        0.18,
+        0.04,
+        1.0,
+        0.04,
+        0.56,
+        0.34,
+        0.42,
+        0.0,
+        0.52,
+        0.1,
+        0.48,
+        0.26,
+        0.68,
+        0.0,
+        0.9,
+        0.05
+      ],
+      "prompt": "warmer",
+      "expect_preserve": [
+        "polarity",
+        "type_mono",
+        "voice_serif",
+        "radius",
+        "alignment"
+      ],
+      "expect_change": [
+        "bg_hue_cos",
+        "bg_hue_sin",
+        "accent_hue_cos",
+        "accent_hue_sin"
+      ]
+    },
+    {
+      "name": "spacious-swiss-railway",
+      "anchor_id": "swiss-railway",
+      "z_curr": [
+        1.0,
+        0.96,
+        -0.76604,
+        -0.64279,
+        0.04,
+        0.89101,
+        0.45399,
+        0.95,
+        0.5,
+        0.0,
+        0.04,
+        0.05,
+        0.0,
+        0.0,
+        0.84,
+        0.78,
+        0.18,
+        0.0,
+        0.78,
+        0.0,
+        0.84,
+        0.42,
+        0.72,
+        0.0,
+        0.86,
+        0.0
+      ],
+      "prompt": "more spacious",
+      "expect_preserve": [
+        "polarity",
+        "voice_serif",
+        "alignment",
+        "radius"
+      ],
+      "expect_increase": [
+        "density"
+      ]
+    },
+    {
+      "name": "dark-mode-cambium",
+      "anchor_id": "cambium-botanical",
+      "z_curr": [
+        0.94,
+        0.52,
+        0.13917,
+        0.99027,
+        0.34,
+        -0.84805,
+        0.52992,
+        0.52,
+        0.42,
+        -0.62,
+        0.48,
+        0.88,
+        0.08,
+        0.62,
+        0.44,
+        0.64,
+        0.68,
+        0.44,
+        0.36,
+        0.24,
+        0.72,
+        0.64,
+        0.48,
+        0.46,
+        0.36,
+        0.28
+      ],
+      "prompt": "switch to dark mode",
+      "expect_preserve": [
+        "voice_serif",
+        "type_mono",
+        "density",
+        "measure",
+        "alignment"
+      ],
+      "expect_decrease": [
+        "polarity"
+      ]
+    },
+    {
+      "name": "mono-candlelit-library",
+      "anchor_id": "candlelit-library",
+      "z_curr": [
+        0.08,
+        0.62,
+        0.66913,
+        0.74314,
+        0.58,
+        0.30902,
+        0.95106,
+        0.64,
+        0.7,
+        -0.22,
+        0.66,
+        0.96,
+        0.04,
+        0.52,
+        0.36,
+        0.76,
+        0.78,
+        0.28,
+        0.34,
+        0.36,
+        0.88,
+        0.74,
+        0.36,
+        0.5,
+        0.16,
+        0.12
+      ],
+      "prompt": "keep the colors, switch to monospace",
+      "expect_preserve": [
+        "polarity",
+        "bg_hue_cos",
+        "bg_hue_sin",
+        "accent_hue_cos",
+        "accent_hue_sin"
+      ],
+      "expect_increase": [
+        "type_mono"
+      ],
+      "expect_decrease": [
+        "voice_serif"
+      ]
+    },
+    {
+      "name": "sharper-miyazaki",
+      "anchor_id": "miyazaki-morning",
+      "z_curr": [
+        0.96,
+        0.56,
+        -0.08716,
+        0.99619,
+        0.44,
+        0.78801,
+        0.61566,
+        0.74,
+        0.52,
+        0.58,
+        0.38,
+        0.86,
+        0.0,
+        0.98,
+        0.58,
+        0.68,
+        0.64,
+        0.94,
+        0.28,
+        0.56,
+        0.54,
+        0.72,
+        0.5,
+        0.82,
+        0.56,
+        0.88
+      ],
+      "prompt": "sharper corners and quieter",
+      "expect_preserve": [
+        "polarity",
+        "voice_serif",
+        "alignment"
+      ],
+      "expect_decrease": [
+        "radius",
+        "accent_chroma"
+      ]
+    },
+    {
+      "name": "centered-brutalist",
+      "anchor_id": "brutalist-concrete",
+      "z_curr": [
+        0.82,
+        0.14,
+        -0.42262,
+        -0.90631,
+        0.12,
+        -0.13917,
+        -0.99027,
+        0.94,
+        0.45,
+        0.68,
+        0.72,
+        0.12,
+        0.34,
+        0.06,
+        1.0,
+        0.88,
+        0.14,
+        0.0,
+        1.0,
+        0.92,
+        0.64,
+        0.28,
+        0.78,
+        0.04,
+        0.94,
+        0.12
+      ],
+      "prompt": "put headings in the middle and slow the transitions down",
+      "expect_preserve": [
+        "polarity",
+        "border_weight",
+        "radius",
+        "display_weight"
+      ],
+      "expect_increase": [
+        "alignment"
+      ],
+      "expect_decrease": [
+        "motion_tempo"
+      ]
+    }
+  ]
+}

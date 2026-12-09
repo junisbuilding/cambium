@@ -1,0 +1,68 @@
+{
+  "archetype_count": 50,
+  "golden_anchor_count": 12,
+  "nudge_operator_count": 47,
+  "multimodal_concept_count": 25,
+  "train_audit": {
+    "total_samples": 24000,
+    "unique_prompts": 12698,
+    "kind_counts": {
+      "absolute": 5280,
+      "nudge_compound": 3840,
+      "blend": 1920,
+      "nudge_single": 4800,
+      "multimodal": 2880,
+      "compositional": 3840,
+      "nudge_preserve": 1440
+    },
+    "dark_ratio": 0.3567,
+    "serif_ratio": 0.4685,
+    "mono_ratio": 0.2254,
+    "mid_grey_mud_count": 0,
+    "low_contrast_headroom_count": 0,
+    "non_finite_count": 0,
+    "max_untouched_nudge_drift": 0.0,
+    "mean_touched_nudge_shift": 0.3504,
+    "bg_hue_norm_range": [
+      0.99999,
+      1.00001
+    ],
+    "accent_hue_norm_range": [
+      0.99999,
+      1.00001
+    ],
+    "dim_std_min": 0.1635,
+    "dim_std_max": 0.7771
+  },
+  "val_audit": {
+    "total_samples": 2400,
+    "unique_prompts": 1613,
+    "kind_counts": {
+      "multimodal": 288,
+      "absolute": 528,
+      "nudge_compound": 384,
+      "compositional": 384,
+      "nudge_single": 480,
+      "blend": 192,
+      "nudge_preserve": 144
+    },
+    "dark_ratio": 0.3579,
+    "serif_ratio": 0.4858,
+    "mono_ratio": 0.2104,
+    "mid_grey_mud_count": 0,
+    "low_contrast_headroom_count": 0,
+    "non_finite_count": 0,
+    "max_untouched_nudge_drift": 0.0,
+    "mean_touched_nudge_shift": 0.349,
+    "bg_hue_norm_range": [
+      0.99999,
+      1.00001
+    ],
+    "accent_hue_norm_range": [
+      0.99999,
+      1.00001
+    ],
+    "dim_std_min": 0.1648,
+    "dim_std_max": 0.7762
+  }
+}
