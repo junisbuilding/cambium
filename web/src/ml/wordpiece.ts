@@ -1,15 +1,22 @@
+export interface WordPieceToken {
+  piece: string;
+  id: number;
+}
+
 /**
  * Minimal, zero-dependency BERT uncased WordPiece tokenizer matching
  * `sentence-transformers/all-MiniLM-L6-v2` (vocab_size = 30522).
  */
 export class BertWordPieceTokenizer {
   private vocab = new Map<string, number>();
+  private idToToken: string[];
   public readonly clsId: number;
   public readonly sepId: number;
   public readonly unkId: number;
   public readonly padId: number;
 
   constructor(vocabList: string[]) {
+    this.idToToken = vocabList;
     for (let i = 0; i < vocabList.length; i++) {
       this.vocab.set(vocabList[i], i);
     }
@@ -17,6 +24,14 @@ export class BertWordPieceTokenizer {
     this.unkId = this.vocab.get('[UNK]') ?? 100;
     this.clsId = this.vocab.get('[CLS]') ?? 101;
     this.sepId = this.vocab.get('[SEP]') ?? 102;
+  }
+
+  public encodeWithTokens(text: string, maxLength = 64): WordPieceToken[] {
+    const ids = this.encode(text, maxLength);
+    return ids.map((id) => ({
+      piece: this.idToToken[id] ?? '[UNK]',
+      id,
+    }));
   }
 
   public encode(text: string, maxLength = 64): number[] {

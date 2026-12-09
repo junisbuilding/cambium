@@ -10,7 +10,14 @@ import { applyTokensToElement, resolveGenome } from './engine/resolver';
 import { AudienceSalienceModel } from './engine/salience';
 import { GenomeSpringEngine } from './engine/spring';
 import { CambiumInferenceEngine } from './ml/inference';
+import { WordPieceToken } from './ml/wordpiece';
 import { InspectorController } from './ui/inspector';
+import {
+  EffectiveLensMode,
+  LensFigureController,
+  LensTelemetry,
+  resolveEffectiveLensMode,
+} from './ui/lensFigure';
 import { ShiftVizController } from './ui/shiftViz';
 import { StretchtextController } from './ui/stretchtext';
 
@@ -66,10 +73,12 @@ function mountApp(): void {
           <p class="manifesto-epigraph">
             Cambium is a small experiment in pages that restyle themselves from plain language.
             Rather than generating fresh markup, prompts steer
-            <button type="button" class="st-trigger" data-st-id="tokens-design" data-track="design" aria-expanded="false">26 continuous design tokens</button><span class="st-body" data-st-body="tokens-design" data-open="false"> (perceptual OKLCH color coordinates paired with a deterministic WCAG contrast solver, variable axes across Fraunces and Recursive, corner geometry, column measure, and spring physics that stay legible even mid-transition between dark and light grounds)</span>
+            <button type="button" class="st-trigger" data-st-id="tokens-design" data-track="design" aria-expanded="false"><span class="lex-phrase" data-balanced="26 continuous design tokens" data-design="26 perceptual OKLCH and variable-type tokens" data-ml="a 26-dimensional latent token vector">26 continuous design tokens</span></button><span class="st-body" data-st-body="tokens-design" data-open="false"> (perceptual OKLCH color coordinates paired with a deterministic WCAG contrast solver, variable axes across Fraunces and Recursive, corner geometry, column measure, and spring physics that stay legible even mid-transition between dark and light grounds)</span>
             through
-            <button type="button" class="st-trigger" data-st-id="model-ml" data-track="ml" aria-expanded="false">a tiny model running locally in your browser</button><span class="st-body" data-st-body="model-ml" data-open="false"> (a frozen int8 all-MiniLM-L6-v2 encoder feeding a 1.56M-parameter gated conditional flow-matching head trained from scratch, executed end-to-end in custom WebGPU WGSL shaders in ~15 ms with zero server calls)</span>.
-            Asking for <em>warmer</em> or <em>more spacious</em> nudges only what you meant while leaving the rest of the page intact.
+            <button type="button" class="st-trigger" data-st-id="model-ml" data-track="ml" aria-expanded="false"><span class="lex-phrase" data-balanced="a tiny model running locally in your browser" data-design="an instant local styling engine" data-ml="a 1.56M gated flow-matching head on WebGPU">a tiny model running locally in your browser</span></button><span class="st-body" data-st-body="model-ml" data-open="false"> (a frozen int8 all-MiniLM-L6-v2 encoder feeding a 1.56M-parameter gated conditional flow-matching head trained from scratch, executed end-to-end in custom WebGPU WGSL shaders in ~15 ms with zero server calls)</span>.
+            Asking for <em>warmer</em> or <em>more spacious</em>
+            <span class="lex-phrase" data-balanced="nudges only what you meant" data-design="shifts only the targeted visual traits" data-ml="zeroes the preservation gate on untouched axes">nudges only what you meant</span>
+            while leaving the rest of the page intact.
           </p>
           <div class="ornament-divider" aria-hidden="true"></div>
         </header>
@@ -105,15 +114,16 @@ function mountApp(): void {
             </div>
             <h2 class="thesis-heading">Audience adaptation.</h2>
             <p class="thesis-body">
-              The same continuous layer can extend past visual styling into what the page chooses to
-              surface. Readers arrive with different curiosities, so instead of hiding depth inside
-              collapsed accordions, this essay uses
-              <button type="button" class="st-trigger" data-st-id="stretch-design" data-track="design" aria-expanded="false">subtle inline stretchtext</button><span class="st-body" data-st-body="stretch-design" data-open="false"> (borrowed from Ted Nelson’s 1967 Stretchtext: phrases expand quietly in place without jarring chrome, and automatic disclosures only open below your current reading line so the text above never jumps)</span>
-              steered by
-              <button type="button" class="st-trigger" data-st-id="salience-ml" data-track="ml" aria-expanded="false">a lightweight local salience model</button><span class="st-body" data-st-body="salience-ml" data-open="false"> (an online belief tracker combining which notes you expand, which controls you touch, and MiniLM cosine proximity of your prompts against design and ML concept prototypes—pre-unfurling upcoming sections ahead of you rather than making you click repeatedly)</span>.
-              As you interact, the page gently infers whether you lean toward craft or systems—or you
-              can switch lenses directly to see how it reads for another audience.
+              The same continuous layer can extend past visual styling into
+              <span class="lex-phrase" data-balanced="what the page chooses to surface" data-design="how craft detail is staged alongside prose" data-ml="which telemetry and latent layers are exposed">what the page chooses to surface</span>.
+              Readers arrive with different curiosities, so instead of hiding depth inside
+              collapsed accordions, this essay combines
+              <button type="button" class="st-trigger" data-st-id="stretch-design" data-track="design" aria-expanded="false">subtle inline stretchtext</button><span class="st-body" data-st-body="stretch-design" data-open="false"> (borrowed from Ted Nelson’s 1967 Stretchtext: phrases expand quietly in place without jarring chrome, and automatic disclosures only open below your current reading line so text above never jumps)</span>
+              with a live lens figure steered by
+              <button type="button" class="st-trigger" data-st-id="salience-ml" data-track="ml" aria-expanded="false">a lightweight local salience model</button><span class="st-body" data-st-body="salience-ml" data-open="false"> (an online belief tracker combining which notes you expand, which controls you touch, and MiniLM cosine proximity of your prompts against design and ML prototypes—shifting both prose register and live anatomy ahead of you)</span>.
+              Toggle the lens below to watch the live figure and vocabulary reshape for another reader.
             </p>
+            <figure class="lens-figure" id="lens-figure" aria-label="Live audience-adaptive system diagram"></figure>
             <div class="lens-bar" id="lens-bar"></div>
           </article>
 
@@ -127,7 +137,7 @@ function mountApp(): void {
             <p class="thesis-body">
               Because the decision head is small enough to train in about a minute, the next step is
               letting a reader
-              <button type="button" class="st-trigger" data-st-id="dialect-design" data-track="design" aria-expanded="false">nudge the model itself</button><span class="st-body" data-st-body="dialect-design" data-open="false"> (type “editorial”, dial back the corner radius or title weight in the Inspector, and save that preference so future prompts like “magazine” or “monograph” already lean toward your personal vocabulary)</span>
+              <button type="button" class="st-trigger" data-st-id="dialect-design" data-track="design" aria-expanded="false"><span class="lex-phrase" data-balanced="nudge the model itself" data-design="teach the system your design vocabulary" data-ml="steer a personal residual layer in-browser">nudge the model itself</span></button><span class="st-body" data-st-body="dialect-design" data-open="false"> (type “editorial”, dial back the corner radius or title weight in the Inspector, and save that preference so future prompts like “magazine” or “monograph” already lean toward your personal vocabulary)</span>
               rather than settling for fixed weights. Keeping the base model frozen and adapting
               <button type="button" class="st-trigger" data-st-id="adapter-ml" data-track="ml" aria-expanded="false">a tiny personal layer in-browser</button><span class="st-body" data-st-body="adapter-ml" data-open="false"> (a sub-millisecond semantic residual kernel over MiniLM embeddings, or a rank-4 micro-LoRA re-fitted in a Web Worker with Golden Anchor replay—giving instant undo, zero catastrophic forgetting on unrelated prompts, and portable ~5 KB dialect files)</span>
               would turn a shared prototype into a visual dialect that evolves alongside its author.
@@ -178,6 +188,7 @@ function mountApp(): void {
   const dockProgressFill = document.getElementById('dock-progress-fill')!;
   const ringsBar = document.getElementById('rings-bar')!;
   const shiftPanel = document.getElementById('shift-panel')!;
+  const lensFigureEl = document.getElementById('lens-figure')!;
   const lensBar = document.getElementById('lens-bar')!;
   const nudgeRow = document.getElementById('nudge-row')!;
   const promptForm = document.getElementById('prompt-form') as HTMLFormElement;
@@ -197,6 +208,11 @@ function mountApp(): void {
   let lastBaseGenome = cloneGenome(initialAnchor.genome);
   let prevTransitionGenome = cloneGenome(initialAnchor.genome);
   let settledTargetGenome = cloneGenome(initialAnchor.genome);
+  let lastGate: Float32Array | null = null;
+  let lastTokens: WordPieceToken[] = [];
+  let lastLatencyMs: number | null = null;
+  let lastBackend: 'webgpu' | 'cpu' | 'preview' = 'preview';
+  let lastSalienceDelta: number | null = null;
   let variationCounter = 0;
   let ringSeq = 0;
   const rings: GrowthRing[] = [];
@@ -209,8 +225,58 @@ function mountApp(): void {
   let inspector!: InspectorController;
   let shiftViz!: ShiftVizController;
 
+  const supportsViewTransition =
+    typeof document !== 'undefined' &&
+    typeof (document as DocWithViewTransition).startViewTransition === 'function';
+
+  const runViewTransition = (mutate: () => void) => {
+    const docVt = document as DocWithViewTransition;
+    const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (supportsViewTransition && !prefersReduced && docVt.startViewTransition) {
+      activeViewTransition?.skipTransition();
+      const vt = docVt.startViewTransition(mutate);
+      activeViewTransition = vt;
+      void vt.finished.finally(() => {
+        if (activeViewTransition === vt) activeViewTransition = null;
+      });
+    } else {
+      mutate();
+    }
+  };
+
   const salience = new AudienceSalienceModel();
-  const stretchtext = new StretchtextController(manifestoWrap, lensBar, salience);
+  let currentLensMode: EffectiveLensMode = resolveEffectiveLensMode(salience.getSnapshot());
+
+  const buildTelemetry = (): LensTelemetry => ({
+    prompt: lastPrompt,
+    genome: settledTargetGenome,
+    resolved: resolveGenome(settledTargetGenome, serifActive),
+    gate: lastGate,
+    tokens: lastTokens,
+    latencyMs: lastLatencyMs,
+    backend: lastBackend,
+    salienceDelta: lastSalienceDelta,
+  });
+
+  const lensFigure = new LensFigureController(lensFigureEl, (kind) => {
+    if (kind === 'design') {
+      stretchtext.applySalience(salience.observeToolInteraction('compare'), false);
+    } else {
+      stretchtext.applySalience(salience.observeToolInteraction('reroll'), false);
+    }
+  });
+
+  const refreshLensFigure = (mode?: EffectiveLensMode) => {
+    if (mode) currentLensMode = mode;
+    lensFigure.update(currentLensMode, buildTelemetry());
+  };
+
+  const stretchtext = new StretchtextController(manifestoWrap, lensBar, salience, {
+    runWithTransition: (mutate) => runViewTransition(mutate),
+    onLensVisualChange: (_snap, mode) => {
+      refreshLensFigure(mode);
+    },
+  });
 
   const applyThemeDom = (g: CambiumGenome) => {
     const resolved = resolveGenome(g, serifActive);
@@ -226,12 +292,6 @@ function mountApp(): void {
 
     inspector?.syncGenome(g, resolved);
   };
-
-  // Spring engine runs smoothly at 60fps for the SVG Shift Ring (and serves as DOM fallback
-  // only when the browser lacks native View Transitions API support).
-  const supportsViewTransition =
-    typeof document !== 'undefined' &&
-    typeof (document as DocWithViewTransition).startViewTransition === 'function';
 
   const spring = new GenomeSpringEngine(
     initialAnchor.genome,
@@ -269,31 +329,23 @@ function mountApp(): void {
   ) => {
     prevTransitionGenome = cloneGenome(prev);
     settledTargetGenome = cloneGenome(next);
+    lastGate = gate ?? null;
+    if (neuralEngine && lastPrompt) {
+      lastTokens = neuralEngine.tokenize(lastPrompt);
+    }
+
     inspector.setPreviousGenome(prevTransitionGenome);
     const diff = shiftViz.setTransition(prevTransitionGenome, settledTargetGenome, gate);
 
-    const docVt = document as DocWithViewTransition;
-    const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const targetMeta = resolveGenome(settledTargetGenome, serifActive);
+    document.documentElement.style.setProperty('--morph-duration', targetMeta.cssVars['--morph-duration']);
+    document.documentElement.style.setProperty('--morph-easing', targetMeta.cssVars['--morph-easing']);
 
-    if (supportsViewTransition && !prefersReduced && docVt.startViewTransition) {
-      // Pre-set morph duration/easing from target motion tokens so the View Transition uses the new tempo
-      const targetMeta = resolveGenome(settledTargetGenome, serifActive);
-      document.documentElement.style.setProperty('--morph-duration', targetMeta.cssVars['--morph-duration']);
-      document.documentElement.style.setProperty('--morph-easing', targetMeta.cssVars['--morph-easing']);
-
-      activeViewTransition?.skipTransition();
-      const vt = docVt.startViewTransition(() => {
-        applyThemeDom(settledTargetGenome);
-      });
-      activeViewTransition = vt;
-      void vt.finished.finally(() => {
-        if (activeViewTransition === vt) activeViewTransition = null;
-      });
-      // Animate Shift Ring SVG smoothly in lockstep with the unified morph
-      spring.animateTo(settledTargetGenome);
-    } else {
-      spring.animateTo(settledTargetGenome);
-    }
+    runViewTransition(() => {
+      applyThemeDom(settledTargetGenome);
+      refreshLensFigure();
+    });
+    spring.animateTo(settledTargetGenome);
 
     return diff;
   };
@@ -319,6 +371,7 @@ function mountApp(): void {
       dot.addEventListener('click', () => {
         const before = cloneGenome(settledTargetGenome);
         activeRingId = ring.id;
+        lastPrompt = ring.label;
         lastBaseGenome = cloneGenome(ring.genome);
         activeStateLabel.textContent = ring.label;
         statusDetail.textContent = ring.label;
@@ -351,11 +404,12 @@ function mountApp(): void {
     activeAnchorIdx = GOLDEN_ANCHORS.findIndex((a) => a.id === anchor.id);
     lastPrompt = anchor.prompt;
     lastBaseGenome = cloneGenome(anchor.genome);
+    lastSalienceDelta = null;
     variationCounter = 0;
     activeStateLabel.textContent = anchor.name;
     statusDetail.textContent = anchor.name;
     inspector.setActiveAnchor(anchor.id);
-    commitTransition(before, anchor.genome);
+    commitTransition(before, anchor.genome, null);
     pushRing(anchor.name, anchor.genome);
   };
 
@@ -384,14 +438,18 @@ function mountApp(): void {
       try {
         const res = await neuralEngine.evolve(clean, base);
         if (mySeq !== inferSeq) return;
+        lastTokens = res.tokens;
+        lastLatencyMs = res.latencyMs;
+        lastBackend = res.backend;
+        lastSalienceDelta = res.salienceDelta;
+        if (!isReroll) {
+          stretchtext.applySalience(salience.observePromptSalience(res.salienceDelta, clean), false);
+        }
         const diff = commitTransition(base, res.genome, res.gate);
         const topLabels = diff.topShifts.slice(0, 3).map((s) => s.label);
         statusDetail.textContent = topLabels.length > 0 ? topLabels.join(', ') : 'Minimal change';
         const backendTag = res.backend === 'webgpu' ? 'local GPU' : 'local CPU';
         engineBadgeText.textContent = `${Math.round(res.latencyMs)} ms · ${backendTag}`;
-        if (!isReroll) {
-          stretchtext.applySalience(salience.observePromptSalience(res.salienceDelta, clean), false);
-        }
         pushRing(ringLabel, res.genome);
         return;
       } catch (err) {
@@ -400,7 +458,7 @@ function mountApp(): void {
     }
 
     const preview = interpretPromptPreview(clean, base, variationCounter);
-    const diff = commitTransition(base, preview.genome);
+    const diff = commitTransition(base, preview.genome, null);
     const topLabels = diff.topShifts.slice(0, 3).map((s) => s.label);
     statusDetail.textContent = topLabels.length > 0 ? topLabels.join(', ') : preview.summary;
     pushRing(ringLabel, preview.genome);
@@ -416,6 +474,7 @@ function mountApp(): void {
       settledTargetGenome = cloneGenome(edited);
       applyThemeDom(settledTargetGenome);
       shiftViz.setTransition(prevTransitionGenome, settledTargetGenome);
+      refreshLensFigure();
       spring.setImmediate(settledTargetGenome);
       if (!sliderSignaled) {
         sliderSignaled = true;
@@ -463,10 +522,11 @@ function mountApp(): void {
     next.polarity = cur.polarity > 0.5 ? 0.06 : 0.94;
     lastBaseGenome = cloneGenome(next);
     const label = next.polarity < 0.5 ? 'Dark ground' : 'Light ground';
+    lastPrompt = label;
     activeStateLabel.textContent = label;
     statusDetail.textContent = label;
     inspector.setActiveAnchor(null);
-    commitTransition(cur, next);
+    commitTransition(cur, next, null);
     pushRing(label, next);
   };
 
@@ -492,6 +552,7 @@ function mountApp(): void {
   inspector.setPreviousGenome(initialAnchor.genome);
   inspector.setActiveAnchor(initialAnchor.id);
   shiftViz.setTransition(initialAnchor.genome, initialAnchor.genome);
+  refreshLensFigure();
   pushRing(initialAnchor.name, initialAnchor.genome);
 
   void CambiumInferenceEngine.load('/models', (frac, msg) => {
@@ -500,9 +561,12 @@ function mountApp(): void {
   })
     .then((engine) => {
       neuralEngine = engine;
+      lastBackend = engine.backend;
+      lastTokens = engine.tokenize(lastPrompt);
       dockProgress.dataset.done = 'true';
       engineBadgeText.textContent =
         engine.backend === 'webgpu' ? 'Local GPU ready' : 'Local CPU ready';
+      refreshLensFigure();
       window.__cambiumVerifyParity = () => engine.verifyBrowserParity('/models');
     })
     .catch((err) => {

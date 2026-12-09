@@ -1,4 +1,5 @@
 import { AudienceLens, AudienceSalienceModel, AudienceTrack, SalienceSnapshot } from '../engine/salience';
+import { EffectiveLensMode, resolveEffectiveLensMode } from './lensFigure';
 
 interface StretchNode {
   id: string;
@@ -8,27 +9,47 @@ interface StretchNode {
   manualOverride: boolean;
 }
 
+interface LexiconNode {
+  el: HTMLElement;
+  balanced: string;
+  design: string;
+  ml: string;
+}
+
+export interface StretchtextCallbacks {
+  onLensVisualChange?: (snap: SalienceSnapshot, mode: EffectiveLensMode, explicitToggle: boolean) => void;
+  runWithTransition?: (mutate: () => void) => void;
+}
+
 /**
- * Manages subtle inline Stretchtext threads and the Audience Lens switcher.
+ * Manages subtle inline Stretchtext threads, in-place Lexicon Morphing,
+ * and the Audience Lens switcher.
  * Enforces the calm-reading guardrail: in `auto` mode, newly inferred expansions
- * only auto-open threads located BELOW the reader's current reading position so
- * text above the viewport never jumps unexpectedly.
+ * only auto-open threads located BELOW the reader's current reading position.
  */
 export class StretchtextController {
   private nodes: StretchNode[] = [];
+  private lexNodes: LexiconNode[] = [];
   private lensButtons = new Map<AudienceLens, HTMLButtonElement>();
   private statusEl: HTMLElement | null = null;
   private model: AudienceSalienceModel;
+  private cb: StretchtextCallbacks;
+  private lastMode: EffectiveLensMode = 'balanced';
 
   constructor(
     root: HTMLElement,
     lensContainer: HTMLElement,
-    model: AudienceSalienceModel
+    model: AudienceSalienceModel,
+    callbacks: StretchtextCallbacks = {}
   ) {
     this.model = model;
+    this.cb = callbacks;
     this.bindStretchNodes(root);
+    this.bindLexiconNodes(root);
     this.renderLensControl(lensContainer);
-    this.syncLensUI(this.model.getSnapshot());
+    const snap = this.model.getSnapshot();
+    this.lastMode = resolveEffectiveLensMode(snap);
+    this.syncLensUI(snap);
   }
 
   private bindStretchNodes(root: HTMLElement): void {
@@ -48,6 +69,18 @@ export class StretchtextController {
         this.setNodeOpen(node, willOpen, true);
         const snap = this.model.observeStretchToggle(track, willOpen);
         this.applySalience(snap, false, trigger.getBoundingClientRect().top);
+      });
+    });
+  }
+
+  private bindLexiconNodes(root: HTMLElement): void {
+    const els = root.querySelectorAll<HTMLElement>('.lex-phrase[data-balanced]');
+    els.forEach((el) => {
+      this.lexNodes.push({
+        el,
+        balanced: el.dataset.balanced ?? el.textContent ?? '',
+        design: el.dataset.design ?? el.dataset.balanced ?? '',
+        ml: el.dataset.ml ?? el.dataset.balanced ?? '',
       });
     });
   }
@@ -81,10 +114,16 @@ export class StretchtextController {
       btn.setAttribute('role', 'radio');
       btn.textContent = opt.label;
       btn.addEventListener('click', () => {
-        // Explicit lens toggle overrides per-node manual locks so the reader sees the whole perspective cleanly
-        for (const n of this.nodes) n.manualOverride = false;
-        const snap = this.model.setLens(opt.id);
-        this.applySalience(snap, true);
+        const mutate = () => {
+          for (const n of this.nodes) n.manualOverride = false;
+          const snap = this.model.setLens(opt.id);
+          this.applySalience(snap, true);
+        };
+        if (this.cb.runWithTransition) {
+          this.cb.runWithTransition(mutate);
+        } else {
+          mutate();
+        }
       });
       this.lensButtons.set(opt.id, btn);
       group.appendChild(btn);
@@ -106,17 +145,28 @@ export class StretchtextController {
 
     if (pulse && open && !wasOpen) {
       node.body.classList.remove('st-pulse');
-      // Force reflow to restart subtle highlight fade
       void node.body.offsetWidth;
       node.body.classList.add('st-pulse');
     }
   }
 
-  /**
-   * Apply updated salience state to Stretchtext threads.
-   * When `explicitToggle` is false (passive/auto adaptation), never open or close
-   * threads sitting above `anchorY` (current reading position) to avoid scroll jumps.
-   */
+  private updateLexicon(mode: EffectiveLensMode, explicitToggle: boolean, cutoffY: number): void {
+    for (const lex of this.lexNodes) {
+      const nextText = mode === 'design' ? lex.design : mode === 'ml' ? lex.ml : lex.balanced;
+      if (lex.el.textContent === nextText) continue;
+
+      if (!explicitToggle) {
+        const rect = lex.el.getBoundingClientRect();
+        if (rect.top < cutoffY) continue;
+      }
+
+      lex.el.textContent = nextText;
+      lex.el.classList.remove('st-pulse');
+      void lex.el.offsetWidth;
+      lex.el.classList.add('st-pulse');
+    }
+  }
+
   public applySalience(
     snap: SalienceSnapshot,
     explicitToggle: boolean,
@@ -125,6 +175,7 @@ export class StretchtextController {
     this.syncLensUI(snap);
 
     const cutoffY = anchorY !== undefined ? anchorY + 12 : window.innerHeight * 0.35;
+    const mode = resolveEffectiveLensMode(snap);
 
     for (const node of this.nodes) {
       if (!explicitToggle && node.manualOverride) continue;
@@ -135,12 +186,18 @@ export class StretchtextController {
 
       if (!explicitToggle) {
         const rect = node.trigger.getBoundingClientRect();
-        // Guardrail: never reflow text above the reader's current reading position
         if (rect.top < cutoffY) continue;
       }
 
       this.setNodeOpen(node, wantOpen, true);
     }
+
+    if (explicitToggle || mode !== this.lastMode) {
+      this.updateLexicon(mode, explicitToggle, cutoffY);
+      this.lastMode = mode;
+    }
+
+    this.cb.onLensVisualChange?.(snap, mode, explicitToggle);
   }
 
   private syncLensUI(snap: SalienceSnapshot): void {
@@ -152,11 +209,11 @@ export class StretchtextController {
     if (snap.lens === 'auto') {
       this.statusEl.textContent = `${snap.inferredLabel} · ${snap.lastSignal}`;
     } else if (snap.lens === 'design') {
-      this.statusEl.textContent = 'Showing design craft notes inline; ML notes folded.';
+      this.statusEl.textContent = 'Design lens — craft workbench, OKLCH & type vocabulary.';
     } else if (snap.lens === 'ml') {
-      this.statusEl.textContent = 'Showing ML & systems notes inline; design notes folded.';
+      this.statusEl.textContent = 'ML lens — live WordPiece tokens, 26-dim gate & flow telemetry.';
     } else {
-      this.statusEl.textContent = 'Core prose only; click any dotted phrase to expand.';
+      this.statusEl.textContent = 'Balanced overview — click any dotted phrase to expand.';
     }
   }
 }

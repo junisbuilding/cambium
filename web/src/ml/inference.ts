@@ -7,7 +7,7 @@ import {
 import { CpuCambiumEngine } from './cpuEngine';
 import { WebGpuCambiumEngine } from './webgpuEngine';
 import { LoadedModelAssets, loadModelAssets } from './weights';
-import { BertWordPieceTokenizer } from './wordpiece';
+import { BertWordPieceTokenizer, WordPieceToken } from './wordpiece';
 
 export type InferenceBackend = 'webgpu' | 'cpu';
 
@@ -15,6 +15,7 @@ export interface NeuralEvolutionResult {
   genome: CambiumGenome;
   gate: Float32Array;
   embedding: Float32Array;
+  tokens: WordPieceToken[];
   salienceDelta: number; // cos(prompt, mlProto) - cos(prompt, designProto)
   backend: InferenceBackend;
   latencyMs: number;
@@ -146,13 +147,18 @@ export class CambiumInferenceEngine {
     return engine;
   }
 
+  public tokenize(prompt: string): WordPieceToken[] {
+    return this.tokenizer.encodeWithTokens(prompt);
+  }
+
   public async evolve(
     prompt: string,
     zCurrGenome: CambiumGenome,
     seed?: number
   ): Promise<NeuralEvolutionResult> {
     const t0 = performance.now();
-    const ids = this.tokenizer.encode(prompt);
+    const tokens = this.tokenizer.encodeWithTokens(prompt);
+    const ids = tokens.map((t) => t.id);
     const zCurr = genomeToVector(zCurrGenome);
     const noise = sampleGaussianNoise(seed);
 
@@ -179,6 +185,7 @@ export class CambiumInferenceEngine {
       genome: vectorToGenome(zOut),
       gate,
       embedding,
+      tokens,
       salienceDelta,
       backend: this.backend,
       latencyMs,
