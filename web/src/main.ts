@@ -1,0 +1,515 @@
+import '@fontsource-variable/fraunces/full.css';
+import '@fontsource-variable/fraunces/full-italic.css';
+import '@fontsource-variable/recursive/full.css';
+import './styles.css';
+
+import { GOLDEN_ANCHORS, GoldenAnchor } from './engine/anchors';
+import { CambiumGenome, cloneGenome } from './engine/genome';
+import { interpretPromptPreview } from './engine/heuristicNudger';
+import { applyTokensToElement, resolveGenome } from './engine/resolver';
+import { AudienceSalienceModel } from './engine/salience';
+import { GenomeSpringEngine } from './engine/spring';
+import { CambiumInferenceEngine } from './ml/inference';
+import { InspectorController } from './ui/inspector';
+import { ShiftVizController } from './ui/shiftViz';
+import { StretchtextController } from './ui/stretchtext';
+
+interface GrowthRing {
+  id: number;
+  label: string;
+  genome: CambiumGenome;
+  bgHex: string;
+  accentHex: string;
+}
+
+const QUICK_NUDGES = [
+  'warmer',
+  'darker',
+  'more spacious',
+  'sharper',
+  'quieter',
+  'monospace',
+];
+
+declare global {
+  interface Window {
+    __cambiumVerifyParity?: () => Promise<unknown>;
+  }
+}
+
+interface ViewTransitionLike {
+  skipTransition(): void;
+  finished: Promise<void>;
+}
+
+type DocWithViewTransition = Document & {
+  startViewTransition?: (updateCallback: () => void) => ViewTransitionLike;
+};
+
+function mountApp(): void {
+  const app = document.getElementById('app');
+  if (!app) return;
+
+  app.innerHTML = `
+    <div class="grain-overlay" aria-hidden="true"></div>
+    <div class="shell">
+      <header class="topbar">
+        <span class="brand-name">Cambium</span>
+        <button type="button" class="icon-btn" id="inspector-toggle" aria-expanded="false">
+          Inspector
+        </button>
+      </header>
+
+      <main class="manifesto-wrap" id="manifesto-wrap" data-centered="false">
+        <header class="manifesto-header" id="manifesto-header" data-align="left">
+          <h1 class="manifesto-title">Interfaces that grow with intent.</h1>
+          <p class="manifesto-epigraph">
+            Cambium is a small experiment in pages that restyle themselves from plain language.
+            Rather than generating fresh markup, prompts steer
+            <button type="button" class="st-trigger" data-st-id="tokens-design" data-track="design" aria-expanded="false">26 continuous design tokens</button><span class="st-body" data-st-body="tokens-design" data-open="false"> (perceptual OKLCH color coordinates paired with a deterministic WCAG contrast solver, variable axes across Fraunces and Recursive, corner geometry, column measure, and spring physics that stay legible even mid-transition between dark and light grounds)</span>
+            through
+            <button type="button" class="st-trigger" data-st-id="model-ml" data-track="ml" aria-expanded="false">a tiny model running locally in your browser</button><span class="st-body" data-st-body="model-ml" data-open="false"> (a frozen int8 all-MiniLM-L6-v2 encoder feeding a 1.56M-parameter gated conditional flow-matching head trained from scratch, executed end-to-end in custom WebGPU WGSL shaders in ~15 ms with zero server calls)</span>.
+            Asking for <em>warmer</em> or <em>more spacious</em> nudges only what you meant while leaving the rest of the page intact.
+          </p>
+          <div class="ornament-divider" aria-hidden="true"></div>
+        </header>
+
+        <section class="specimen-card specimen-card--upfront" aria-label="Interactive controls and evolution shift">
+          <div class="specimen-top">
+            <span class="specimen-active-name" id="active-state-label">Cambium Botanical</span>
+            <label class="toggle-wrap" id="polarity-toggle-wrap">
+              <span>Dark</span>
+              <span class="toggle-track" id="polarity-toggle" role="switch" aria-checked="false" tabindex="0">
+                <span class="toggle-thumb"></span>
+              </span>
+            </label>
+          </div>
+          <div class="specimen-controls">
+            <button type="button" class="btn-primary" id="cycle-anchor-btn">
+              Next preset
+            </button>
+            <button type="button" class="btn-secondary" id="reset-anchor-btn">
+              Reset
+            </button>
+            <div class="nudge-row" id="nudge-row" aria-label="Quick nudges"></div>
+          </div>
+          <div class="shift-panel" id="shift-panel" aria-label="Changes from previous state"></div>
+        </section>
+
+        <section class="theses" aria-label="Directions of exploration">
+          <article class="thesis">
+            <div class="thesis-meta">
+              <span class="thesis-num">01</span>
+              <span class="thesis-rule" aria-hidden="true"></span>
+              <span>Exploring now</span>
+            </div>
+            <h2 class="thesis-heading">Audience adaptation.</h2>
+            <p class="thesis-body">
+              The same continuous layer can extend past visual styling into what the page chooses to
+              surface. Readers arrive with different curiosities, so instead of hiding depth inside
+              collapsed accordions, this essay uses
+              <button type="button" class="st-trigger" data-st-id="stretch-design" data-track="design" aria-expanded="false">subtle inline stretchtext</button><span class="st-body" data-st-body="stretch-design" data-open="false"> (borrowed from Ted Nelson’s 1967 Stretchtext: phrases expand quietly in place without jarring chrome, and automatic disclosures only open below your current reading line so the text above never jumps)</span>
+              steered by
+              <button type="button" class="st-trigger" data-st-id="salience-ml" data-track="ml" aria-expanded="false">a lightweight local salience model</button><span class="st-body" data-st-body="salience-ml" data-open="false"> (an online belief tracker combining which notes you expand, which controls you touch, and MiniLM cosine proximity of your prompts against design and ML concept prototypes—pre-unfurling upcoming sections ahead of you rather than making you click repeatedly)</span>.
+              As you interact, the page gently infers whether you lean toward craft or systems—or you
+              can switch lenses directly to see how it reads for another audience.
+            </p>
+            <div class="lens-bar" id="lens-bar"></div>
+          </article>
+
+          <article class="thesis">
+            <div class="thesis-meta">
+              <span class="thesis-num">02</span>
+              <span class="thesis-rule" aria-hidden="true"></span>
+              <span>Next direction</span>
+            </div>
+            <h2 class="thesis-heading">Self-improving models.</h2>
+            <p class="thesis-body">
+              Because the decision head is small enough to train in about a minute, the next step is
+              letting a reader
+              <button type="button" class="st-trigger" data-st-id="dialect-design" data-track="design" aria-expanded="false">nudge the model itself</button><span class="st-body" data-st-body="dialect-design" data-open="false"> (type “editorial”, dial back the corner radius or title weight in the Inspector, and save that preference so future prompts like “magazine” or “monograph” already lean toward your personal vocabulary)</span>
+              rather than settling for fixed weights. Keeping the base model frozen and adapting
+              <button type="button" class="st-trigger" data-st-id="adapter-ml" data-track="ml" aria-expanded="false">a tiny personal layer in-browser</button><span class="st-body" data-st-body="adapter-ml" data-open="false"> (a sub-millisecond semantic residual kernel over MiniLM embeddings, or a rank-4 micro-LoRA re-fitted in a Web Worker with Golden Anchor replay—giving instant undo, zero catastrophic forgetting on unrelated prompts, and portable ~5 KB dialect files)</span>
+              would turn a shared prototype into a visual dialect that evolves alongside its author.
+            </p>
+          </article>
+        </section>
+      </main>
+
+      <aside class="dock" aria-label="Style prompt">
+        <div class="rings-bar" id="rings-bar" aria-label="State history"></div>
+        <div class="dock-progress" id="dock-progress" data-done="false">
+          <div class="dock-progress-fill" id="dock-progress-fill"></div>
+        </div>
+        <form class="prompt-shell" id="prompt-form">
+          <input
+            type="text"
+            class="prompt-input"
+            id="prompt-input"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Describe a mood or nudge… e.g. “warmer”, “midnight Tokyo jazz bar”, “more spacious”"
+          />
+          <button
+            type="button"
+            class="prompt-reroll"
+            id="reroll-btn"
+            title="Try another variation of the last prompt"
+            aria-label="Try another variation"
+          >↻</button>
+          <button type="submit" class="prompt-action">Apply</button>
+        </form>
+        <div class="dock-status">
+          <span id="status-detail">Cambium Botanical</span>
+          <span class="dock-status-badge" id="engine-badge-text">Loading local model…</span>
+        </div>
+      </aside>
+
+      <aside class="inspector" id="inspector" data-open="false" aria-label="Design token inspector"></aside>
+    </div>
+  `;
+
+  const manifestoWrap = document.getElementById('manifesto-wrap')!;
+  const manifestoHeader = document.getElementById('manifesto-header')!;
+  const activeStateLabel = document.getElementById('active-state-label')!;
+  const statusDetail = document.getElementById('status-detail')!;
+  const engineBadgeText = document.getElementById('engine-badge-text')!;
+  const dockProgress = document.getElementById('dock-progress')!;
+  const dockProgressFill = document.getElementById('dock-progress-fill')!;
+  const ringsBar = document.getElementById('rings-bar')!;
+  const shiftPanel = document.getElementById('shift-panel')!;
+  const lensBar = document.getElementById('lens-bar')!;
+  const nudgeRow = document.getElementById('nudge-row')!;
+  const promptForm = document.getElementById('prompt-form') as HTMLFormElement;
+  const promptInput = document.getElementById('prompt-input') as HTMLInputElement;
+  const rerollBtn = document.getElementById('reroll-btn') as HTMLButtonElement;
+  const cycleAnchorBtn = document.getElementById('cycle-anchor-btn') as HTMLButtonElement;
+  const resetAnchorBtn = document.getElementById('reset-anchor-btn') as HTMLButtonElement;
+  const polarityToggleWrap = document.getElementById('polarity-toggle-wrap')!;
+  const polarityToggle = document.getElementById('polarity-toggle')!;
+  const inspectorToggle = document.getElementById('inspector-toggle') as HTMLButtonElement;
+  const inspectorEl = document.getElementById('inspector')!;
+
+  const initialAnchor = GOLDEN_ANCHORS[0];
+  let serifActive = true;
+  let activeAnchorIdx = 0;
+  let lastPrompt = initialAnchor.prompt;
+  let lastBaseGenome = cloneGenome(initialAnchor.genome);
+  let prevTransitionGenome = cloneGenome(initialAnchor.genome);
+  let settledTargetGenome = cloneGenome(initialAnchor.genome);
+  let variationCounter = 0;
+  let ringSeq = 0;
+  const rings: GrowthRing[] = [];
+  let activeRingId = -1;
+  let inspectorOpen = false;
+  let inferSeq = 0;
+  let sliderSignaled = false;
+  let activeViewTransition: ViewTransitionLike | null = null;
+  let neuralEngine: CambiumInferenceEngine | null = null;
+  let inspector!: InspectorController;
+  let shiftViz!: ShiftVizController;
+
+  const salience = new AudienceSalienceModel();
+  const stretchtext = new StretchtextController(manifestoWrap, lensBar, salience);
+
+  const applyThemeDom = (g: CambiumGenome) => {
+    const resolved = resolveGenome(g, serifActive);
+    serifActive = resolved.serifActive;
+    applyTokensToElement(resolved);
+
+    const centered = g.alignment > 0.68;
+    manifestoWrap.dataset.centered = centered ? 'true' : 'false';
+    manifestoHeader.dataset.align = centered ? 'center' : 'left';
+
+    polarityToggle.dataset.on = resolved.isDark ? 'true' : 'false';
+    polarityToggle.setAttribute('aria-checked', String(resolved.isDark));
+
+    inspector?.syncGenome(g, resolved);
+  };
+
+  // Spring engine runs smoothly at 60fps for the SVG Shift Ring (and serves as DOM fallback
+  // only when the browser lacks native View Transitions API support).
+  const supportsViewTransition =
+    typeof document !== 'undefined' &&
+    typeof (document as DocWithViewTransition).startViewTransition === 'function';
+
+  const spring = new GenomeSpringEngine(
+    initialAnchor.genome,
+    (liveGenome) => {
+      if (!supportsViewTransition) {
+        applyThemeDom(liveGenome);
+      }
+      shiftViz?.updateLiveFrame(liveGenome);
+    },
+    (targetGenome) => resolveGenome(targetGenome, serifActive).spring
+  );
+
+  shiftViz = new ShiftVizController(shiftPanel, {
+    onCompareStart: () => {
+      activeViewTransition?.skipTransition();
+      applyThemeDom(prevTransitionGenome);
+      shiftViz.updateLiveFrame(prevTransitionGenome);
+    },
+    onCompareEnd: () => {
+      applyThemeDom(settledTargetGenome);
+      shiftViz.updateLiveFrame(settledTargetGenome);
+      stretchtext.applySalience(salience.observeToolInteraction('compare'), false);
+    },
+    onOpenInspector: () => {
+      inspectorOpen = true;
+      inspector.setOpen(true, 'genome');
+      inspectorToggle.setAttribute('aria-expanded', 'true');
+    },
+  });
+
+  const commitTransition = (
+    prev: CambiumGenome,
+    next: CambiumGenome,
+    gate?: Float32Array | null
+  ) => {
+    prevTransitionGenome = cloneGenome(prev);
+    settledTargetGenome = cloneGenome(next);
+    inspector.setPreviousGenome(prevTransitionGenome);
+    const diff = shiftViz.setTransition(prevTransitionGenome, settledTargetGenome, gate);
+
+    const docVt = document as DocWithViewTransition;
+    const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    if (supportsViewTransition && !prefersReduced && docVt.startViewTransition) {
+      // Pre-set morph duration/easing from target motion tokens so the View Transition uses the new tempo
+      const targetMeta = resolveGenome(settledTargetGenome, serifActive);
+      document.documentElement.style.setProperty('--morph-duration', targetMeta.cssVars['--morph-duration']);
+      document.documentElement.style.setProperty('--morph-easing', targetMeta.cssVars['--morph-easing']);
+
+      activeViewTransition?.skipTransition();
+      const vt = docVt.startViewTransition(() => {
+        applyThemeDom(settledTargetGenome);
+      });
+      activeViewTransition = vt;
+      void vt.finished.finally(() => {
+        if (activeViewTransition === vt) activeViewTransition = null;
+      });
+      // Animate Shift Ring SVG smoothly in lockstep with the unified morph
+      spring.animateTo(settledTargetGenome);
+    } else {
+      spring.animateTo(settledTargetGenome);
+    }
+
+    return diff;
+  };
+
+  const renderRings = () => {
+    ringsBar.innerHTML = '';
+    const lbl = document.createElement('span');
+    lbl.className = 'rings-label';
+    lbl.textContent = 'History';
+    ringsBar.appendChild(lbl);
+
+    for (const ring of rings) {
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'ring-dot';
+      dot.style.setProperty('--ring-bg', ring.bgHex);
+      dot.style.setProperty('--ring-accent', ring.accentHex);
+      dot.title = ring.label;
+      dot.setAttribute('aria-label', `Return to state: ${ring.label}`);
+      if (ring.id === activeRingId) {
+        dot.setAttribute('aria-current', 'true');
+      }
+      dot.addEventListener('click', () => {
+        const before = cloneGenome(settledTargetGenome);
+        activeRingId = ring.id;
+        lastBaseGenome = cloneGenome(ring.genome);
+        activeStateLabel.textContent = ring.label;
+        statusDetail.textContent = ring.label;
+        commitTransition(before, ring.genome);
+        inspector.setActiveAnchor(null);
+        renderRings();
+      });
+      ringsBar.appendChild(dot);
+    }
+    ringsBar.scrollLeft = ringsBar.scrollWidth;
+  };
+
+  const pushRing = (label: string, genome: CambiumGenome) => {
+    const resolved = resolveGenome(genome, serifActive);
+    const ring: GrowthRing = {
+      id: ++ringSeq,
+      label,
+      genome: cloneGenome(genome),
+      bgHex: resolved.metrics.bgHex,
+      accentHex: resolved.metrics.accentHex,
+    };
+    rings.push(ring);
+    if (rings.length > 24) rings.shift();
+    activeRingId = ring.id;
+    renderRings();
+  };
+
+  const selectAnchor = (anchor: GoldenAnchor) => {
+    const before = cloneGenome(settledTargetGenome);
+    activeAnchorIdx = GOLDEN_ANCHORS.findIndex((a) => a.id === anchor.id);
+    lastPrompt = anchor.prompt;
+    lastBaseGenome = cloneGenome(anchor.genome);
+    variationCounter = 0;
+    activeStateLabel.textContent = anchor.name;
+    statusDetail.textContent = anchor.name;
+    inspector.setActiveAnchor(anchor.id);
+    commitTransition(before, anchor.genome);
+    pushRing(anchor.name, anchor.genome);
+  };
+
+  const submitPrompt = async (text: string, isReroll = false) => {
+    const clean = text.trim();
+    if (!clean) return;
+
+    const mySeq = ++inferSeq;
+    let base: CambiumGenome;
+    if (isReroll) {
+      variationCounter += 1;
+      base = cloneGenome(lastBaseGenome);
+      stretchtext.applySalience(salience.observeToolInteraction('reroll'), false);
+    } else {
+      lastPrompt = clean;
+      variationCounter = 0;
+      base = spring.getTarget();
+      lastBaseGenome = cloneGenome(base);
+    }
+
+    const ringLabel = isReroll ? `${clean} (v${variationCounter})` : clean;
+    activeStateLabel.textContent = clean;
+    inspector.setActiveAnchor(null);
+
+    if (neuralEngine) {
+      try {
+        const res = await neuralEngine.evolve(clean, base);
+        if (mySeq !== inferSeq) return;
+        const diff = commitTransition(base, res.genome, res.gate);
+        const topLabels = diff.topShifts.slice(0, 3).map((s) => s.label);
+        statusDetail.textContent = topLabels.length > 0 ? topLabels.join(', ') : 'Minimal change';
+        const backendTag = res.backend === 'webgpu' ? 'local GPU' : 'local CPU';
+        engineBadgeText.textContent = `${Math.round(res.latencyMs)} ms · ${backendTag}`;
+        if (!isReroll) {
+          stretchtext.applySalience(salience.observePromptSalience(res.salienceDelta, clean), false);
+        }
+        pushRing(ringLabel, res.genome);
+        return;
+      } catch (err) {
+        console.error('[Cambium] Model inference error, using fallback:', err);
+      }
+    }
+
+    const preview = interpretPromptPreview(clean, base, variationCounter);
+    const diff = commitTransition(base, preview.genome);
+    const topLabels = diff.topShifts.slice(0, 3).map((s) => s.label);
+    statusDetail.textContent = topLabels.length > 0 ? topLabels.join(', ') : preview.summary;
+    pushRing(ringLabel, preview.genome);
+  };
+
+  inspector = new InspectorController(inspectorEl, {
+    onSelectAnchor: (anchor) => selectAnchor(anchor),
+    onManualGenomeEdit: (edited) => {
+      activeViewTransition?.skipTransition();
+      activeStateLabel.textContent = 'Custom';
+      statusDetail.textContent = 'Manual token edit';
+      inspector.setActiveAnchor(null);
+      settledTargetGenome = cloneGenome(edited);
+      applyThemeDom(settledTargetGenome);
+      shiftViz.setTransition(prevTransitionGenome, settledTargetGenome);
+      spring.setImmediate(settledTargetGenome);
+      if (!sliderSignaled) {
+        sliderSignaled = true;
+        stretchtext.applySalience(salience.observeToolInteraction('slider'), false);
+      }
+    },
+    onClose: () => {
+      inspectorOpen = false;
+      inspector.setOpen(false);
+      inspectorToggle.setAttribute('aria-expanded', 'false');
+    },
+    getTargetGenome: () => spring.getTarget(),
+  });
+
+  inspectorToggle.addEventListener('click', () => {
+    inspectorOpen = !inspectorOpen;
+    inspector.setOpen(inspectorOpen);
+    inspectorToggle.setAttribute('aria-expanded', String(inspectorOpen));
+  });
+
+  promptForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const val = promptInput.value.trim();
+    if (!val) return;
+    promptInput.value = '';
+    void submitPrompt(val, false);
+  });
+
+  rerollBtn.addEventListener('click', () => {
+    void submitPrompt(lastPrompt, true);
+  });
+
+  cycleAnchorBtn.addEventListener('click', () => {
+    const nextIdx = (activeAnchorIdx + 1) % GOLDEN_ANCHORS.length;
+    selectAnchor(GOLDEN_ANCHORS[nextIdx]);
+  });
+
+  resetAnchorBtn.addEventListener('click', () => {
+    selectAnchor(GOLDEN_ANCHORS[0]);
+  });
+
+  const flipPolarity = () => {
+    const cur = cloneGenome(settledTargetGenome);
+    const next = cloneGenome(cur);
+    next.polarity = cur.polarity > 0.5 ? 0.06 : 0.94;
+    lastBaseGenome = cloneGenome(next);
+    const label = next.polarity < 0.5 ? 'Dark ground' : 'Light ground';
+    activeStateLabel.textContent = label;
+    statusDetail.textContent = label;
+    inspector.setActiveAnchor(null);
+    commitTransition(cur, next);
+    pushRing(label, next);
+  };
+
+  polarityToggleWrap.addEventListener('click', flipPolarity);
+  polarityToggle.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      flipPolarity();
+    }
+  });
+
+  for (const nudge of QUICK_NUDGES) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'nudge-chip';
+    chip.textContent = nudge;
+    chip.addEventListener('click', () => void submitPrompt(nudge, false));
+    nudgeRow.appendChild(chip);
+  }
+
+  applyThemeDom(initialAnchor.genome);
+  spring.setImmediate(initialAnchor.genome);
+  inspector.setPreviousGenome(initialAnchor.genome);
+  inspector.setActiveAnchor(initialAnchor.id);
+  shiftViz.setTransition(initialAnchor.genome, initialAnchor.genome);
+  pushRing(initialAnchor.name, initialAnchor.genome);
+
+  void CambiumInferenceEngine.load('/models', (frac, msg) => {
+    dockProgressFill.style.width = `${Math.round(frac * 100)}%`;
+    engineBadgeText.textContent = msg;
+  })
+    .then((engine) => {
+      neuralEngine = engine;
+      dockProgress.dataset.done = 'true';
+      engineBadgeText.textContent =
+        engine.backend === 'webgpu' ? 'Local GPU ready' : 'Local CPU ready';
+      window.__cambiumVerifyParity = () => engine.verifyBrowserParity('/models');
+    })
+    .catch((err) => {
+      console.error('[Cambium] Failed to load local model weights:', err);
+      dockProgress.dataset.done = 'true';
+      engineBadgeText.textContent = 'Offline fallback';
+    });
+}
+
+mountApp();
