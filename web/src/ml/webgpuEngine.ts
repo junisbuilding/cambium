@@ -1,0 +1,780 @@
+import { GENOME_DIM } from '../engine/genome';
+import { projectGenomeVector } from './cpuEngine';
+import {
+  BinaryPackManifest,
+  FlowHeadMeta,
+  LoadedModelAssets,
+  MiniLmMeta,
+} from './weights';
+
+const UNIFORM_STRIDE_BYTES = 256; // WebGPU spec guaranteed minUniformBufferOffsetAlignment
+const UNIFORM_STRIDE_U32 = UNIFORM_STRIDE_BYTES / 4;
+const MAX_OP_SLOTS = 384;
+
+/**
+ * Single WGSL shader module housing all compute kernels for:
+ *   1. Int8-quantized 6-layer MiniLM BERT encoder (unpacked 4 weights per u32)
+ *   2. Full f32 Gated State-Conditioned Conditional Flow Matching head (12 Euler steps)
+ *
+ * All weights live in two static storage buffers (`minilm_u32`, `flow_f32`), and all
+ * activations stay GPU-resident inside a single scratch arena (`arena`) for a single
+ * command-buffer submission + single 208-byte readback per prompt.
+ */
+const CAMBIUM_WGSL = /* wgsl */ `
+struct Params {
+  p0: u32, p1: u32, p2: u32, p3: u32,
+  p4: u32, p5: u32, p6: u32, p7: u32,
+  f0: f32, f1: f32, f2: f32, f3: f32,
+};
+
+@group(0) @binding(0) var<uniform> P: Params;
+@group(0) @binding(1) var<storage, read> minilm_u32: array<u32>;
+@group(0) @binding(2) var<storage, read> flow_f32: array<f32>;
+@group(0) @binding(3) var<storage, read> token_ids: array<u32>;
+@group(0) @binding(4) var<storage, read_write> arena: array<f32>;
+
+fn u32_as_f32(idx: u32) -> f32 {
+  return bitcast<f32>(minilm_u32[idx]);
+}
+
+// Fast accurate erf approximation (Abramowitz & Stegun 7.1.26) matching PyTorch GELU
+fn gelu_exact(x: f32) -> f32 {
+  let s = x * 0.7071067811865476;
+  let sign_s = select(1.0, -1.0, s < 0.0);
+  let ax = abs(s);
+  let t = 1.0 / (1.0 + 0.3275911 * ax);
+  let poly = (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t);
+  let erf_v = sign_s * (1.0 - poly * exp(-ax * ax));
+  return 0.5 * x * (1.0 + erf_v);
+}
+
+fn silu(x: f32) -> f32 {
+  if (x < -60.0) { return 0.0; }
+  return x / (1.0 + exp(-x));
+}
+
+// ---------------------------------------------------------------------------
+// Kernel 1: BERT Word (int8) + Pos + Type0 + LayerNorm (1 workgroup per token)
+// p0=seqLen, p1=H, p2=wordQWordOff, p3=wordScaleWordOff, p4=posWordOff,
+// p5=type0WordOff, p6=lnWWordOff, p7=lnBWordOff, f0=eps, f1=bitcast(outArenaOff)
+// ---------------------------------------------------------------------------
+var<workgroup> sh_reduce: array<f32, 64>;
+var<workgroup> sh_tok: array<f32, 384>;
+
+@compute @workgroup_size(64)
+fn bert_embed_ln(
+  @builtin(workgroup_id) wid: vec3<u32>,
+  @builtin(local_invocation_id) lid: vec3<u32>
+) {
+  let t = wid.x;
+  let tid = lid.x;
+  let H = P.p1;
+  let token_id = token_ids[t];
+  let out_off = bitcast<u32>(P.f1) + t * H;
+
+  let w_row_words = P.p2 + token_id * (H / 4u);
+  let sc = u32_as_f32(P.p3 + token_id);
+  let pos_row = P.p4 + t * H;
+  let type0 = P.p5;
+
+  // Each of 64 threads processes 6 elements (H=384)
+  var local_sum = 0.0;
+  var d = tid;
+  while (d < H) {
+    let word = minilm_u32[w_row_words + (d >> 2u)];
+    let shift = (d & 3u) * 8u;
+    let q_val = f32(extractBits(bitcast<i32>(word), shift, 8u));
+    let val = q_val * sc + u32_as_f32(pos_row + d) + u32_as_f32(type0 + d);
+    sh_tok[d] = val;
+    local_sum += val;
+    d += 64u;
+  }
+
+  sh_reduce[tid] = local_sum;
+  workgroupBarrier();
+  for (var stride = 32u; stride > 0u; stride >>= 1u) {
+    if (tid < stride) { sh_reduce[tid] += sh_reduce[tid + stride]; }
+    workgroupBarrier();
+  }
+  let mean = sh_reduce[0] / f32(H);
+
+  var local_var = 0.0;
+  d = tid;
+  while (d < H) {
+    let diff = sh_tok[d] - mean;
+    local_var += diff * diff;
+    d += 64u;
+  }
+  sh_reduce[tid] = local_var;
+  workgroupBarrier();
+  for (var stride = 32u; stride > 0u; stride >>= 1u) {
+    if (tid < stride) { sh_reduce[tid] += sh_reduce[tid + stride]; }
+    workgroupBarrier();
+  }
+  let inv_std = inverseSqrt(sh_reduce[0] / f32(H) + P.f0);
+
+  d = tid;
+  while (d < H) {
+    let normed = (sh_tok[d] - mean) * inv_std;
+    arena[out_off + d] = normed * u32_as_f32(P.p6 + d) + u32_as_f32(P.p7 + d);
+    d += 64u;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Kernel 2: Int8 Quantized Linear (inDim multiple of 4)
+// p0=inOff, p1=outOff, p2=inDim, p3=outDim, p4=wQWordOff, p5=scaleWordOff,
+// p6=biasWordOff, p7=flags (0=plain, 1=gelu, 2=add_to_out)
+// Dispatch: (ceil(outDim / 64), seqLen, 1)
+// ---------------------------------------------------------------------------
+@compute @workgroup_size(64)
+fn linear_i8(
+  @builtin(global_invocation_id) gid: vec3<u32>
+) {
+  let o = gid.x;
+  let t = gid.y;
+  let out_dim = P.p3;
+  if (o >= out_dim) { return; }
+
+  let in_dim = P.p2;
+  let in_base = P.p0 + t * in_dim;
+  let w_words_per_row = in_dim >> 2u;
+  let w_row_base = P.p4 + o * w_words_per_row;
+
+  var acc = 0.0;
+  for (var k4 = 0u; k4 < w_words_per_row; k4 += 1u) {
+    let word = bitcast<i32>(minilm_u32[w_row_base + k4]);
+    let k = k4 << 2u;
+    let q0 = f32(extractBits(word, 0u, 8u));
+    let q1 = f32(extractBits(word, 8u, 8u));
+    let q2 = f32(extractBits(word, 16u, 8u));
+    let q3 = f32(extractBits(word, 24u, 8u));
+    acc += arena[in_base + k] * q0
+         + arena[in_base + k + 1u] * q1
+         + arena[in_base + k + 2u] * q2
+         + arena[in_base + k + 3u] * q3;
+  }
+
+  var val = acc * u32_as_f32(P.p5 + o) + u32_as_f32(P.p6 + o);
+  let out_idx = P.p1 + t * out_dim + o;
+  if (P.p7 == 1u) {
+    val = gelu_exact(val);
+    arena[out_idx] = val;
+  } else if (P.p7 == 2u) {
+    arena[out_idx] = arena[out_idx] + val;
+  } else {
+    arena[out_idx] = val;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Kernel 3: Multi-Head Scaled Dot-Product Attention (headDim = 32, T <= 64)
+// p0=qOff, p1=kOff, p2=vOff, p3=outOff, p4=seqLen, p5=H, p6=headDim
+// Dispatch: (numHeads, seqLen, 1), workgroup_size(32) — 1 thread per head dim
+// ---------------------------------------------------------------------------
+var<workgroup> sh_scores: array<f32, 64>;
+var<workgroup> sh_dot: array<f32, 32>;
+
+@compute @workgroup_size(32)
+fn bert_mha_sdpa(
+  @builtin(workgroup_id) wid: vec3<u32>,
+  @builtin(local_invocation_id) lid: vec3<u32>
+) {
+  let h = wid.x;
+  let tq = wid.y;
+  let d = lid.x;
+  let T = P.p4;
+  let H = P.p5;
+  let hd = P.p6;
+  let h_off = h * hd;
+  let inv_sqrt_d = P.f0;
+
+  let q_val = arena[P.p0 + tq * H + h_off + d];
+
+  // Compute Q[tq] . K[tk] for each tk in 0..T-1
+  for (var tk = 0u; tk < T; tk += 1u) {
+    let k_val = arena[P.p1 + tk * H + h_off + d];
+    sh_dot[d] = q_val * k_val;
+    workgroupBarrier();
+    for (var stride = 16u; stride > 0u; stride >>= 1u) {
+      if (d < stride) { sh_dot[d] += sh_dot[d + stride]; }
+      workgroupBarrier();
+    }
+    if (d == 0u) {
+      sh_scores[tk] = sh_dot[0] * inv_sqrt_d;
+    }
+    workgroupBarrier();
+  }
+
+  // Numerically stable softmax across T scores (computed cleanly by thread 0)
+  if (d == 0u) {
+    var max_s = -1e30;
+    for (var tk = 0u; tk < T; tk += 1u) {
+      max_s = max(max_s, sh_scores[tk]);
+    }
+    var sum_e = 0.0;
+    for (var tk = 0u; tk < T; tk += 1u) {
+      let e = exp(sh_scores[tk] - max_s);
+      sh_scores[tk] = e;
+      sum_e += e;
+    }
+    let inv_sum = 1.0 / sum_e;
+    for (var tk = 0u; tk < T; tk += 1u) {
+      sh_scores[tk] *= inv_sum;
+    }
+  }
+  workgroupBarrier();
+
+  // Weighted sum over V for this head dimension d
+  var out_v = 0.0;
+  for (var tk = 0u; tk < T; tk += 1u) {
+    out_v += sh_scores[tk] * arena[P.p2 + tk * H + h_off + d];
+  }
+  arena[P.p3 + tq * H + h_off + d] = out_v;
+}
+
+// ---------------------------------------------------------------------------
+// Kernel 4: BERT LayerNorm in-place (weights in minilm_u32)
+// p0=xOff, p1=dim, p2=wWordOff, p3=bWordOff, f0=eps
+// Dispatch: (seqLen, 1, 1)
+// ---------------------------------------------------------------------------
+@compute @workgroup_size(64)
+fn bert_layernorm(
+  @builtin(workgroup_id) wid: vec3<u32>,
+  @builtin(local_invocation_id) lid: vec3<u32>
+) {
+  let t = wid.x;
+  let tid = lid.x;
+  let H = P.p1;
+  let base = P.p0 + t * H;
+
+  var local_sum = 0.0;
+  var d = tid;
+  while (d < H) {
+    let v = arena[base + d];
+    sh_tok[d] = v;
+    local_sum += v;
+    d += 64u;
+  }
+  sh_reduce[tid] = local_sum;
+  workgroupBarrier();
+  for (var stride = 32u; stride > 0u; stride >>= 1u) {
+    if (tid < stride) { sh_reduce[tid] += sh_reduce[tid + stride]; }
+    workgroupBarrier();
+  }
+  let mean = sh_reduce[0] / f32(H);
+
+  var local_var = 0.0;
+  d = tid;
+  while (d < H) {
+    let diff = sh_tok[d] - mean;
+    local_var += diff * diff;
+    d += 64u;
+  }
+  sh_reduce[tid] = local_var;
+  workgroupBarrier();
+  for (var stride = 32u; stride > 0u; stride >>= 1u) {
+    if (tid < stride) { sh_reduce[tid] += sh_reduce[tid + stride]; }
+    workgroupBarrier();
+  }
+  let inv_std = inverseSqrt(sh_reduce[0] / f32(H) + P.f0);
+
+  d = tid;
+  while (d < H) {
+    arena[base + d] = (sh_tok[d] - mean) * inv_std * u32_as_f32(P.p2 + d) + u32_as_f32(P.p3 + d);
+    d += 64u;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Kernel 5: Mean Pool over T tokens + L2 Normalize -> arena[outOff..outOff+H]
+// p0=xOff, p1=outOff, p2=seqLen, p3=H
+// Dispatch: (1, 1, 1)
+// ---------------------------------------------------------------------------
+@compute @workgroup_size(64)
+fn bert_mean_pool_l2(
+  @builtin(local_invocation_id) lid: vec3<u32>
+) {
+  let tid = lid.x;
+  let T = P.p2;
+  let H = P.p3;
+  let inv_t = 1.0 / f32(T);
+
+  var local_sq = 0.0;
+  var d = tid;
+  while (d < H) {
+    var acc = 0.0;
+    for (var t = 0u; t < T; t += 1u) {
+      acc += arena[P.p0 + t * H + d];
+    }
+    let m = acc * inv_t;
+    sh_tok[d] = m;
+    local_sq += m * m;
+    d += 64u;
+  }
+  sh_reduce[tid] = local_sq;
+  workgroupBarrier();
+  for (var stride = 32u; stride > 0u; stride >>= 1u) {
+    if (tid < stride) { sh_reduce[tid] += sh_reduce[tid + stride]; }
+    workgroupBarrier();
+  }
+  let inv_norm = 1.0 / max(1e-12, sqrt(sh_reduce[0]));
+
+  d = tid;
+  while (d < H) {
+    arena[P.p1 + d] = sh_tok[d] * inv_norm;
+    d += 64u;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Kernel 6: Flow Head f32 Linear (1D vector matvec)
+// p0=inOff, p1=outOff, p2=inDim, p3=outDim, p4=wOff, p5=bOff,
+// p6=flags (0=plain, 1=silu, 2=add_to_out)
+// Dispatch: (ceil(outDim / 64), 1, 1)
+// ---------------------------------------------------------------------------
+@compute @workgroup_size(64)
+fn linear_f32(
+  @builtin(global_invocation_id) gid: vec3<u32>
+) {
+  let o = gid.x;
+  let out_dim = P.p3;
+  if (o >= out_dim) { return; }
+
+  let in_dim = P.p2;
+  let w_base = P.p4 + o * in_dim;
+  var acc = flow_f32[P.p5 + o];
+  for (var k = 0u; k < in_dim; k += 1u) {
+    acc += arena[P.p0 + k] * flow_f32[w_base + k];
+  }
+  if (P.p6 == 1u) {
+    arena[P.p1 + o] = silu(acc);
+  } else if (P.p6 == 2u) {
+    arena[P.p1 + o] = arena[P.p1 + o] + acc;
+  } else {
+    arena[P.p1 + o] = acc;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Kernel 7: Flow Head f32 LayerNorm (optional SiLU)
+// p0=inOff, p1=outOff, p2=dim, p3=wOff, p4=bOff, p5=applySilu (0|1), f0=eps
+// Dispatch: (1, 1, 1)
+// ---------------------------------------------------------------------------
+@compute @workgroup_size(64)
+fn flow_layernorm(
+  @builtin(local_invocation_id) lid: vec3<u32>
+) {
+  let tid = lid.x;
+  let D = P.p2;
+
+  var local_sum = 0.0;
+  var d = tid;
+  while (d < D) {
+    let v = arena[P.p0 + d];
+    sh_tok[d] = v;
+    local_sum += v;
+    d += 64u;
+  }
+  sh_reduce[tid] = local_sum;
+  workgroupBarrier();
+  for (var stride = 32u; stride > 0u; stride >>= 1u) {
+    if (tid < stride) { sh_reduce[tid] += sh_reduce[tid + stride]; }
+    workgroupBarrier();
+  }
+  let mean = sh_reduce[0] / f32(D);
+
+  var local_var = 0.0;
+  d = tid;
+  while (d < D) {
+    let diff = sh_tok[d] - mean;
+    local_var += diff * diff;
+    d += 64u;
+  }
+  sh_reduce[tid] = local_var;
+  workgroupBarrier();
+  for (var stride = 32u; stride > 0u; stride >>= 1u) {
+    if (tid < stride) { sh_reduce[tid] += sh_reduce[tid + stride]; }
+    workgroupBarrier();
+  }
+  let inv_std = inverseSqrt(sh_reduce[0] / f32(D) + P.f0);
+
+  d = tid;
+  while (d < D) {
+    var val = (sh_tok[d] - mean) * inv_std * flow_f32[P.p3 + d] + flow_f32[P.p4 + d];
+    if (P.p5 == 1u) {
+      val = silu(val);
+    }
+    arena[P.p1 + d] = val;
+    d += 64u;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Kernel 8: Flow Euler Step + Time Embedding Prep + Final Gated Mix
+// mode p0:
+//   0 = write sinusoidal time_emb(f0) into arena[p1..p1+p2]
+//   1 = euler step: arena[p1+i] += f0 * arena[p2+i] (length p3)
+//   2 = gate finalize + mix:
+//       gate = snap(sigmoid(arena[p1+i] * f0))
+//       arena[p4+i] = gate
+//       arena[p5+i] = (1 - gate) * arena[p2+i] + gate * arena[p3+i]
+// ---------------------------------------------------------------------------
+@compute @workgroup_size(32)
+fn flow_misc(
+  @builtin(local_invocation_id) lid: vec3<u32>
+) {
+  let i = lid.x;
+  if (P.p0 == 0u) {
+    let half = P.p2 >> 1u;
+    if (i < half) {
+      let log_base = 6.907755278982137; // ln(1000)
+      let freq = exp(-log_base * f32(i) / f32(max(1u, half - 1u)));
+      let arg = P.f0 * freq * 6.283185307179586;
+      arena[P.p1 + i] = sin(arg);
+      arena[P.p1 + half + i] = cos(arg);
+    }
+  } else if (P.p0 == 1u) {
+    if (i < P.p3) {
+      arena[P.p1 + i] = arena[P.p1 + i] + P.f0 * arena[P.p2 + i];
+    }
+  } else if (P.p0 == 2u) {
+    if (i < P.p6) {
+      let z = clamp(arena[P.p1 + i] * P.f0, -60.0, 60.0);
+      var g = 1.0 / (1.0 + exp(-z));
+      if (g < 0.08) { g = 0.0; }
+      else if (g > 0.92) { g = 1.0; }
+      arena[P.p4 + i] = g;
+      arena[P.p5 + i] = (1.0 - g) * arena[P.p2 + i] + g * arena[P.p3 + i];
+    }
+  }
+}
+`;
+
+/**
+ * Custom zero-dependency WebGPU WGSL inference engine running both
+ * int8 all-MiniLM-L6-v2 and f32 CambiumFlowModel in a single GPU command buffer.
+ */
+export class WebGpuCambiumEngine {
+  private device: GPUDevice;
+  private mm: BinaryPackManifest<MiniLmMeta>;
+  private fm: BinaryPackManifest<FlowHeadMeta>;
+
+  private uniformBuf: GPUBuffer;
+  private minilmBuf: GPUBuffer;
+  private flowBuf: GPUBuffer;
+  private tokenIdsBuf: GPUBuffer;
+  private arenaBuf: GPUBuffer;
+  private readbackBuf: GPUBuffer;
+  private bindGroup: GPUBindGroup;
+
+  private pEmbedLn: GPUComputePipeline;
+  private pLinearI8: GPUComputePipeline;
+  private pMha: GPUComputePipeline;
+  private pBertLn: GPUComputePipeline;
+  private pMeanPoolL2: GPUComputePipeline;
+  private pLinearF32: GPUComputePipeline;
+  private pFlowLn: GPUComputePipeline;
+  private pFlowMisc: GPUComputePipeline;
+
+  private uniformCpu = new ArrayBuffer(MAX_OP_SLOTS * UNIFORM_STRIDE_BYTES);
+  private uniformU32 = new Uint32Array(this.uniformCpu);
+  private uniformF32 = new Float32Array(this.uniformCpu);
+
+  // Arena offsets (in floats)
+  private readonly offX: number;
+  private readonly offQ: number;
+  private readonly offK: number;
+  private readonly offV: number;
+  private readonly offAttn: number;
+  private readonly offFfn: number;
+  private readonly offCondIn: number; // [emb(384), zCurr(26)]
+  private readonly offZCurr: number;
+  private readonly offCond1: number;
+  private readonly offCond: number;
+  private readonly offGateHid: number;
+  private readonly offGateLogits: number;
+  private readonly offFlowIn: number; // [x(26), time(32), cond(256)]
+  private readonly offTimeEmb: number;
+  private readonly offFlowCond: number;
+  private readonly offFlowH: number;
+  private readonly offFlowTmp1: number;
+  private readonly offFlowTmp2: number;
+  private readonly offVel: number;
+  private readonly offOutPacked: number; // [zMixed(26), gate(26)] -> single 52-float readback!
+
+  private constructor(device: GPUDevice, assets: LoadedModelAssets) {
+    this.device = device;
+    this.mm = assets.minilmManifest;
+    this.fm = assets.flowManifest;
+
+    const maxT = this.mm.meta.maxSeqLen; // 64
+    const H = this.mm.meta.hiddenSize; // 384
+    const FFN = this.mm.meta.intermediateSize; // 1536
+    const condDim = this.fm.meta.cond_dim; // 256
+    const flowDim = this.fm.meta.flow_dim; // 384
+    const timeDim = this.fm.meta.time_dim; // 32
+
+    // Static arena partitioning (all offsets in floats)
+    let ptr = 0;
+    const alloc = (len: number) => {
+      const start = ptr;
+      ptr += len;
+      return start;
+    };
+    this.offX = alloc(maxT * H);
+    this.offQ = alloc(maxT * H);
+    this.offK = alloc(maxT * H);
+    this.offV = alloc(maxT * H);
+    this.offAttn = alloc(maxT * H);
+    this.offFfn = alloc(maxT * FFN);
+
+    // Layout condIn as contiguous [emb(384), zCurr(26)] so mean_pool_l2 writes straight into condIn[0..384]
+    this.offCondIn = alloc(H + GENOME_DIM);
+    this.offZCurr = this.offCondIn + H;
+    this.offCond1 = alloc(condDim);
+    this.offCond = alloc(condDim);
+    this.offGateHid = alloc(condDim);
+    this.offGateLogits = alloc(GENOME_DIM);
+
+    // Layout flowIn as contiguous [x(26), time(32), cond(256)]
+    this.offFlowIn = alloc(GENOME_DIM + timeDim + condDim);
+    this.offTimeEmb = this.offFlowIn + GENOME_DIM;
+    this.offFlowCond = this.offTimeEmb + timeDim;
+
+    this.offFlowH = alloc(flowDim);
+    this.offFlowTmp1 = alloc(flowDim);
+    this.offFlowTmp2 = alloc(flowDim);
+    this.offVel = alloc(GENOME_DIM);
+    this.offOutPacked = alloc(GENOME_DIM * 2); // [zMixed(26), gate(26)]
+
+    const align4 = (n: number) => (n + 3) & ~3;
+
+    this.uniformBuf = device.createBuffer({
+      size: MAX_OP_SLOTS * UNIFORM_STRIDE_BYTES,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    this.minilmBuf = device.createBuffer({
+      size: align4(assets.minilmBuffer.byteLength),
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    device.queue.writeBuffer(this.minilmBuf, 0, assets.minilmBuffer);
+
+    this.flowBuf = device.createBuffer({
+      size: align4(assets.flowBuffer.byteLength),
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    device.queue.writeBuffer(this.flowBuf, 0, assets.flowBuffer);
+
+    this.tokenIdsBuf = device.createBuffer({
+      size: maxT * 4,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    this.arenaBuf = device.createBuffer({
+      size: ptr * 4,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
+    });
+    this.readbackBuf = device.createBuffer({
+      size: (GENOME_DIM * 2 + H) * 4,
+      usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+    });
+
+    const bgl = device.createBindGroupLayout({
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true } },
+        { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+        { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+        { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+        { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+      ],
+    });
+    const layout = device.createPipelineLayout({ bindGroupLayouts: [bgl] });
+    const mod = device.createShaderModule({ code: CAMBIUM_WGSL });
+
+    const makePipe = (entryPoint: string) =>
+      device.createComputePipeline({ layout, compute: { module: mod, entryPoint } });
+
+    this.pEmbedLn = makePipe('bert_embed_ln');
+    this.pLinearI8 = makePipe('linear_i8');
+    this.pMha = makePipe('bert_mha_sdpa');
+    this.pBertLn = makePipe('bert_layernorm');
+    this.pMeanPoolL2 = makePipe('bert_mean_pool_l2');
+    this.pLinearF32 = makePipe('linear_f32');
+    this.pFlowLn = makePipe('flow_layernorm');
+    this.pFlowMisc = makePipe('flow_misc');
+
+    this.bindGroup = device.createBindGroup({
+      layout: bgl,
+      entries: [
+        { binding: 0, resource: { buffer: this.uniformBuf, offset: 0, size: UNIFORM_STRIDE_BYTES } },
+        { binding: 1, resource: { buffer: this.minilmBuf } },
+        { binding: 2, resource: { buffer: this.flowBuf } },
+        { binding: 3, resource: { buffer: this.tokenIdsBuf } },
+        { binding: 4, resource: { buffer: this.arenaBuf } },
+      ],
+    });
+  }
+
+  public static async tryCreate(assets: LoadedModelAssets): Promise<WebGpuCambiumEngine | null> {
+    if (typeof navigator === 'undefined' || !navigator.gpu) return null;
+    try {
+      const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+      if (!adapter) return null;
+      const device = await adapter.requestDevice();
+      return new WebGpuCambiumEngine(device, assets);
+    } catch {
+      return null;
+    }
+  }
+
+  private mw(name: string): number {
+    const spec = this.mm.tensors[name];
+    if (!spec) throw new Error(`Missing minilm tensor ${name}`);
+    return spec.byteOffset >>> 2;
+  }
+
+  private fw(name: string): number {
+    const spec = this.fm.tensors[name];
+    if (!spec) throw new Error(`Missing flow tensor ${name}`);
+    return spec.byteOffset >>> 2;
+  }
+
+  public async infer(
+    tokenIds: number[],
+    zCurr: Float32Array,
+    noise: Float32Array,
+    steps = this.fm.meta.defaultSteps
+  ): Promise<{ zOut: Float32Array; gate: Float32Array; embedding: Float32Array }> {
+    const { hiddenSize: H, numHeads: NH, intermediateSize: FFN, numLayers: NL, layerNormEps: BERT_EPS } =
+      this.mm.meta;
+    const { cond_dim, flow_dim, time_dim, num_blocks, gateSharpness } = this.fm.meta;
+    const headDim = H / NH;
+    const T = Math.min(tokenIds.length, this.mm.meta.maxSeqLen);
+    const FLOW_EPS = 1e-5;
+
+    // Upload tiny dynamic inputs: token IDs, zCurr, and initial noise x_0
+    const idsU32 = new Uint32Array(this.mm.meta.maxSeqLen);
+    for (let i = 0; i < T; i++) idsU32[i] = tokenIds[i];
+    this.device.queue.writeBuffer(this.tokenIdsBuf, 0, idsU32);
+    this.device.queue.writeBuffer(this.arenaBuf, this.offZCurr * 4, zCurr);
+    this.device.queue.writeBuffer(this.arenaBuf, this.offFlowIn * 4, noise);
+
+    // Queue all compute dispatches into our dynamic uniform ring buffer
+    const ops: Array<{ pipe: GPUComputePipeline; slot: number; gx: number; gy: number }> = [];
+    let nextSlot = 0;
+    const pushOp = (
+      pipe: GPUComputePipeline,
+      gx: number,
+      gy: number,
+      u: [number, number, number, number, number, number, number, number],
+      f: [number, number, number, number] = [0, 0, 0, 0]
+    ) => {
+      const slot = nextSlot++;
+      const base = slot * UNIFORM_STRIDE_U32;
+      for (let i = 0; i < 8; i++) this.uniformU32[base + i] = u[i] >>> 0;
+      for (let i = 0; i < 4; i++) this.uniformF32[base + 8 + i] = f[i];
+      ops.push({ pipe, slot, gx, gy });
+    };
+
+    const ceil64 = (n: number) => Math.ceil(n / 64);
+
+    // --- 1. MiniLM Int8 BERT Encoder ---
+    // Pass outArenaOff as bitcast u32 in f1 slot (write into uniformU32 directly after)
+    pushOp(
+      this.pEmbedLn,
+      T,
+      1,
+      [T, H, this.mw('emb.word.q'), this.mw('emb.word.scale'), this.mw('emb.pos'), this.mw('emb.type0'), this.mw('emb.ln.w'), this.mw('emb.ln.b')],
+      [BERT_EPS, 0, 0, 0]
+    );
+    this.uniformU32[(nextSlot - 1) * UNIFORM_STRIDE_U32 + 9] = this.offX >>> 0;
+
+    const invSqrtHead = 1.0 / Math.sqrt(headDim);
+    for (let l = 0; l < NL; l++) {
+      const p = `l${l}`;
+      pushOp(this.pLinearI8, ceil64(H), T, [this.offX, this.offQ, H, H, this.mw(`${p}.q.w.q`), this.mw(`${p}.q.w.scale`), this.mw(`${p}.q.b`), 0]);
+      pushOp(this.pLinearI8, ceil64(H), T, [this.offX, this.offK, H, H, this.mw(`${p}.k.w.q`), this.mw(`${p}.k.w.scale`), this.mw(`${p}.k.b`), 0]);
+      pushOp(this.pLinearI8, ceil64(H), T, [this.offX, this.offV, H, H, this.mw(`${p}.v.w.q`), this.mw(`${p}.v.w.scale`), this.mw(`${p}.v.b`), 0]);
+      pushOp(this.pMha, NH, T, [this.offQ, this.offK, this.offV, this.offAttn, T, H, headDim, 0], [invSqrtHead, 0, 0, 0]);
+      // Output projection fused with residual add into offX
+      pushOp(this.pLinearI8, ceil64(H), T, [this.offAttn, this.offX, H, H, this.mw(`${p}.o.w.q`), this.mw(`${p}.o.w.scale`), this.mw(`${p}.o.b`), 2]);
+      pushOp(this.pBertLn, T, 1, [this.offX, H, this.mw(`${p}.ln1.w`), this.mw(`${p}.ln1.b`), 0, 0, 0, 0], [BERT_EPS, 0, 0, 0]);
+      // FFN1 fused with GELU -> FFN2 fused with residual add into offX -> LN2
+      pushOp(this.pLinearI8, ceil64(FFN), T, [this.offX, this.offFfn, H, FFN, this.mw(`${p}.ff1.w.q`), this.mw(`${p}.ff1.w.scale`), this.mw(`${p}.ff1.b`), 1]);
+      pushOp(this.pLinearI8, ceil64(H), T, [this.offFfn, this.offX, FFN, H, this.mw(`${p}.ff2.w.q`), this.mw(`${p}.ff2.w.scale`), this.mw(`${p}.ff2.b`), 2]);
+      pushOp(this.pBertLn, T, 1, [this.offX, H, this.mw(`${p}.ln2.w`), this.mw(`${p}.ln2.b`), 0, 0, 0, 0], [BERT_EPS, 0, 0, 0]);
+    }
+
+    // Mean Pool + L2 Normalize directly into condIn[0..384]
+    pushOp(this.pMeanPoolL2, 1, 1, [this.offX, this.offCondIn, T, H, 0, 0, 0, 0]);
+
+    // --- 2. Flow Head Conditioning Encoder ---
+    pushOp(this.pLinearF32, ceil64(cond_dim), 1, [this.offCondIn, this.offCond1, H + GENOME_DIM, cond_dim, this.fw('cond_fc1.weight'), this.fw('cond_fc1.bias'), 0, 0]);
+    pushOp(this.pFlowLn, 1, 1, [this.offCond1, this.offCond1, cond_dim, this.fw('cond_norm1.weight'), this.fw('cond_norm1.bias'), 1, 0, 0], [FLOW_EPS, 0, 0, 0]);
+    pushOp(this.pLinearF32, ceil64(cond_dim), 1, [this.offCond1, this.offCond, cond_dim, cond_dim, this.fw('cond_fc2.weight'), this.fw('cond_fc2.bias'), 0, 0]);
+    // Write final cond directly into BOTH offCond (for gate) and offFlowCond (inside flowIn)!
+    pushOp(this.pFlowLn, 1, 1, [this.offCond, this.offFlowCond, cond_dim, this.fw('cond_norm2.weight'), this.fw('cond_norm2.bias'), 1, 0, 0], [FLOW_EPS, 0, 0, 0]);
+
+    // --- 3. Preservation Gate Head ---
+    pushOp(this.pLinearF32, ceil64(cond_dim), 1, [this.offFlowCond, this.offGateHid, cond_dim, cond_dim, this.fw('gate_fc1.weight'), this.fw('gate_fc1.bias'), 0, 0]);
+    pushOp(this.pFlowLn, 1, 1, [this.offGateHid, this.offGateHid, cond_dim, this.fw('gate_norm.weight'), this.fw('gate_norm.bias'), 1, 0, 0], [FLOW_EPS, 0, 0, 0]);
+    pushOp(this.pLinearF32, ceil64(GENOME_DIM), 1, [this.offGateHid, this.offGateLogits, cond_dim, GENOME_DIM, this.fw('gate_out.weight'), this.fw('gate_out.bias'), 0, 0]);
+
+    // --- 4. Conditional Flow Matching ODE (Euler steps) ---
+    const flowInDim = GENOME_DIM + time_dim + cond_dim;
+    const dt = 1.0 / steps;
+    for (let step = 0; step < steps; step++) {
+      // Write sinusoidal time_emb(step * dt) into offTimeEmb
+      pushOp(this.pFlowMisc, 1, 1, [0, this.offTimeEmb, time_dim, 0, 0, 0, 0, 0], [step * dt, 0, 0, 0]);
+      // flow_in + SiLU
+      pushOp(this.pLinearF32, ceil64(flow_dim), 1, [this.offFlowIn, this.offFlowH, flowInDim, flow_dim, this.fw('flow_in.weight'), this.fw('flow_in.bias'), 1, 0]);
+      // Residual blocks
+      for (let b = 0; b < num_blocks; b++) {
+        pushOp(this.pFlowLn, 1, 1, [this.offFlowH, this.offFlowTmp1, flow_dim, this.fw(`blocks.${b}.norm.weight`), this.fw(`blocks.${b}.norm.bias`), 0, 0, 0], [FLOW_EPS, 0, 0, 0]);
+        pushOp(this.pLinearF32, ceil64(flow_dim), 1, [this.offFlowTmp1, this.offFlowTmp2, flow_dim, flow_dim, this.fw(`blocks.${b}.fc1.weight`), this.fw(`blocks.${b}.fc1.bias`), 1, 0]);
+        pushOp(this.pLinearF32, ceil64(flow_dim), 1, [this.offFlowTmp2, this.offFlowH, flow_dim, flow_dim, this.fw(`blocks.${b}.fc2.weight`), this.fw(`blocks.${b}.fc2.bias`), 2, 0]);
+      }
+      // flow_norm -> flow_out -> euler update on offFlowIn[0..26]
+      pushOp(this.pFlowLn, 1, 1, [this.offFlowH, this.offFlowH, flow_dim, this.fw('flow_norm.weight'), this.fw('flow_norm.bias'), 0, 0, 0], [FLOW_EPS, 0, 0, 0]);
+      pushOp(this.pLinearF32, ceil64(GENOME_DIM), 1, [this.offFlowH, this.offVel, flow_dim, GENOME_DIM, this.fw('flow_out.weight'), this.fw('flow_out.bias'), 0, 0]);
+      pushOp(this.pFlowMisc, 1, 1, [1, this.offFlowIn, this.offVel, GENOME_DIM, 0, 0, 0, 0], [dt, 0, 0, 0]);
+    }
+
+    // --- 5. Final Gated Mix into offOutPacked [zMixed(26), gate(26)] ---
+    pushOp(
+      this.pFlowMisc,
+      1,
+      1,
+      [2, this.offGateLogits, this.offZCurr, this.offFlowIn, this.offOutPacked + GENOME_DIM, this.offOutPacked, GENOME_DIM, 0],
+      [gateSharpness, 0, 0, 0]
+    );
+
+    // Upload all op uniforms in ONE writeBuffer call, then submit ONE command encoder!
+    this.device.queue.writeBuffer(
+      this.uniformBuf,
+      0,
+      new Uint32Array(this.uniformCpu, 0, nextSlot * UNIFORM_STRIDE_U32)
+    );
+
+    const enc = this.device.createCommandEncoder();
+    const pass = enc.beginComputePass();
+    for (const op of ops) {
+      pass.setPipeline(op.pipe);
+      pass.setBindGroup(0, this.bindGroup, [op.slot * UNIFORM_STRIDE_BYTES]);
+      pass.dispatchWorkgroups(op.gx, op.gy, 1);
+    }
+    pass.end();
+    enc.copyBufferToBuffer(this.arenaBuf, this.offOutPacked * 4, this.readbackBuf, 0, GENOME_DIM * 2 * 4);
+    enc.copyBufferToBuffer(this.arenaBuf, this.offCondIn * 4, this.readbackBuf, GENOME_DIM * 2 * 4, H * 4);
+    this.device.queue.submit([enc.finish()]);
+
+    await this.readbackBuf.mapAsync(GPUMapMode.READ);
+    const mapped = new Float32Array(this.readbackBuf.getMappedRange().slice(0));
+    this.readbackBuf.unmap();
+
+    const zMixed = mapped.subarray(0, GENOME_DIM);
+    const gate = new Float32Array(mapped.subarray(GENOME_DIM, GENOME_DIM * 2));
+    const embedding = new Float32Array(mapped.subarray(GENOME_DIM * 2, GENOME_DIM * 2 + H));
+    return { zOut: projectGenomeVector(zMixed), gate, embedding };
+  }
+}

@@ -1,0 +1,228 @@
+import {
+  CambiumGenome,
+  GENOME_DIM,
+  genomeToVector,
+  vectorToGenome,
+} from '../engine/genome';
+import { CpuCambiumEngine } from './cpuEngine';
+import { WebGpuCambiumEngine } from './webgpuEngine';
+import { LoadedModelAssets, loadModelAssets } from './weights';
+import { BertWordPieceTokenizer } from './wordpiece';
+
+export type InferenceBackend = 'webgpu' | 'cpu';
+
+export interface NeuralEvolutionResult {
+  genome: CambiumGenome;
+  gate: Float32Array;
+  embedding: Float32Array;
+  salienceDelta: number; // cos(prompt, mlProto) - cos(prompt, designProto)
+  backend: InferenceBackend;
+  latencyMs: number;
+  summary: string;
+}
+
+const DESIGN_PROTO_PROMPT =
+  'typography editorial layout color palette kerning spacing warmth visual craft serif minimalist print design';
+const ML_PROTO_PROMPT =
+  'neural network flow matching WebGPU WGSL shaders embeddings quantization weights gradients inference latency model architecture';
+
+function dot384(a: Float32Array, b: Float32Array): number {
+  let acc = 0;
+  for (let i = 0; i < a.length; i++) acc += a[i] * b[i];
+  return acc;
+}
+
+function sampleGaussianNoise(seed?: number): Float32Array {
+  // Deterministic Box-Muller PRNG when seed is given, crypto/Math.random otherwise
+  let state = seed !== undefined ? (seed ^ 0x9e3779b9) >>> 0 : (Math.random() * 0xffffffff) >>> 0;
+  const nextU = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return Math.max(1e-7, (state >>> 0) / 4294967296);
+  };
+  const out = new Float32Array(GENOME_DIM);
+  for (let i = 0; i < GENOME_DIM; i += 2) {
+    const u1 = nextU();
+    const u2 = nextU();
+    const mag = Math.sqrt(-2.0 * Math.log(u1));
+    const ang = 2.0 * Math.PI * u2;
+    out[i] = mag * Math.cos(ang);
+    if (i + 1 < GENOME_DIM) out[i + 1] = mag * Math.sin(ang);
+  }
+  return out;
+}
+
+function summarizeGate(gate: Float32Array): string {
+  const groups: Array<[string, number, number]> = [
+    ['color', 0, 11],
+    ['typography', 11, 17],
+    ['geometry', 17, 21],
+    ['layout', 21, 24],
+    ['motion', 24, 26],
+  ];
+
+  let totalActive = 0;
+  for (let i = 0; i < GENOME_DIM; i++) {
+    if (gate[i] > 0.35) totalActive++;
+  }
+
+  if (totalActive >= 22) {
+    return 'Evolved full aesthetic';
+  }
+  if (totalActive === 0) {
+    return 'Held current state';
+  }
+
+  const activeGroups: string[] = [];
+  for (const [label, lo, hi] of groups) {
+    let any = false;
+    for (let i = lo; i < hi; i++) {
+      if (gate[i] > 0.35) {
+        any = true;
+        break;
+      }
+    }
+    if (any) activeGroups.push(label);
+  }
+  return `Nudged ${activeGroups.join(', ')}`;
+}
+
+/**
+ * Unified local-first browser inference engine for Cambium.
+ * Prefers our custom zero-dependency WebGPU WGSL shaders, with automatic
+ * bit-accurate Float32Array CPU fallback when WebGPU is unavailable.
+ */
+export class CambiumInferenceEngine {
+  private tokenizer: BertWordPieceTokenizer;
+  private gpu: WebGpuCambiumEngine | null;
+  private cpu: CpuCambiumEngine;
+  private designProto: Float32Array;
+  private mlProto: Float32Array;
+  public readonly backend: InferenceBackend;
+
+  private constructor(
+    assets: LoadedModelAssets,
+    gpu: WebGpuCambiumEngine | null
+  ) {
+    this.tokenizer = new BertWordPieceTokenizer(assets.vocab);
+    this.gpu = gpu;
+    this.cpu = new CpuCambiumEngine(assets);
+    this.designProto = this.cpu.encodeTokenIds(this.tokenizer.encode(DESIGN_PROTO_PROMPT));
+    this.mlProto = this.cpu.encodeTokenIds(this.tokenizer.encode(ML_PROTO_PROMPT));
+    this.backend = gpu ? 'webgpu' : 'cpu';
+  }
+
+  public static async load(
+    baseUrl = '/models',
+    onProgress?: (fraction: number, statusText: string) => void
+  ): Promise<CambiumInferenceEngine> {
+    const assets = await loadModelAssets(baseUrl, onProgress);
+
+    onProgress?.(0.96, 'Compiling custom WebGPU WGSL shaders…');
+    let gpu = await WebGpuCambiumEngine.tryCreate(assets);
+    const engine = new CambiumInferenceEngine(assets, gpu);
+
+    // Silent warm-up + numeric sanity self-test so shader compile finishes before user's first prompt
+    if (gpu) {
+      onProgress?.(0.98, 'Warming up WebGPU pipeline…');
+      try {
+        const testIds = engine.tokenizer.encode('warm botanical');
+        const neutral = new Float32Array(GENOME_DIM).fill(0.5);
+        neutral[2] = 1;
+        neutral[3] = 0;
+        neutral[5] = 1;
+        neutral[6] = 0;
+        const { zOut } = await gpu.infer(testIds, neutral, sampleGaussianNoise(1));
+        for (let i = 0; i < GENOME_DIM; i++) {
+          if (!Number.isFinite(zOut[i])) throw new Error('Non-finite WebGPU output');
+        }
+      } catch (err) {
+        console.warn('[Cambium] WebGPU warm-up failed, falling back to CPU engine:', err);
+        gpu = null;
+        return new CambiumInferenceEngine(assets, null);
+      }
+    }
+
+    onProgress?.(1.0, engine.backend === 'webgpu' ? 'Local GPU ready' : 'Local CPU ready');
+    return engine;
+  }
+
+  public async evolve(
+    prompt: string,
+    zCurrGenome: CambiumGenome,
+    seed?: number
+  ): Promise<NeuralEvolutionResult> {
+    const t0 = performance.now();
+    const ids = this.tokenizer.encode(prompt);
+    const zCurr = genomeToVector(zCurrGenome);
+    const noise = sampleGaussianNoise(seed);
+
+    let zOut: Float32Array;
+    let gate: Float32Array;
+    let embedding: Float32Array;
+    if (this.gpu) {
+      const res = await this.gpu.infer(ids, zCurr, noise);
+      zOut = res.zOut;
+      gate = res.gate;
+      embedding = res.embedding;
+    } else {
+      embedding = this.cpu.encodeTokenIds(ids);
+      const res = this.cpu.sampleFlow(embedding, zCurr, noise);
+      zOut = res.zOut;
+      gate = res.gate;
+    }
+
+    const salienceDelta = dot384(embedding, this.mlProto) - dot384(embedding, this.designProto);
+    const latencyMs = performance.now() - t0;
+    const gateDesc = summarizeGate(gate);
+    const backendTag = this.backend === 'webgpu' ? 'local GPU' : 'local CPU';
+    return {
+      genome: vectorToGenome(zOut),
+      gate,
+      embedding,
+      salienceDelta,
+      backend: this.backend,
+      latencyMs,
+      summary: `${gateDesc} · ${Math.round(latencyMs)} ms on ${backendTag}`,
+    };
+  }
+
+  /** Dev helper: compare live browser engine outputs directly against exported PyTorch fixtures. */
+  public async verifyBrowserParity(baseUrl = '/models'): Promise<{
+    backend: InferenceBackend;
+    maxMae: number;
+    cases: Array<{ prompt: string; mae: number; latencyMs: number }>;
+  }> {
+    const resp = await fetch(`${baseUrl}/parity_fixtures.json`);
+    const fixtures = (await resp.json()) as Array<{
+      prompt: string;
+      input_ids: number[];
+      z_curr: number[];
+      noise: number[];
+      expected_z_out: number[];
+    }>;
+
+    const cases: Array<{ prompt: string; mae: number; latencyMs: number }> = [];
+    let maxMae = 0;
+
+    for (const fx of fixtures) {
+      const t0 = performance.now();
+      const ids = this.tokenizer.encode(fx.prompt);
+      const zCurr = new Float32Array(fx.z_curr);
+      const noise = new Float32Array(fx.noise);
+      const res = this.gpu
+        ? await this.gpu.infer(ids, zCurr, noise)
+        : this.cpu.sampleFlow(this.cpu.encodeTokenIds(ids), zCurr, noise);
+      const latencyMs = performance.now() - t0;
+
+      let mae = 0;
+      for (let i = 0; i < GENOME_DIM; i++) {
+        mae += Math.abs(res.zOut[i] - fx.expected_z_out[i]);
+      }
+      mae /= GENOME_DIM;
+      maxMae = Math.max(maxMae, mae);
+      cases.push({ prompt: fx.prompt, mae: Number(mae.toFixed(5)), latencyMs: Number(latencyMs.toFixed(2)) });
+    }
+
+    return { backend: this.backend, maxMae: Number(maxMae.toFixed(5)), cases };
+  }
+}
