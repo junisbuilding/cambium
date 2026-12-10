@@ -72,6 +72,15 @@ def compute_loss(
     # 1. Preservation gate loss (BCE on touched_mask)
     gate_logits = model.predict_gate_logits(cond)
     gate_loss = F.binary_cross_entropy_with_logits(gate_logits, mask)
+    if model.training:
+        # OOD absolute prior: heavily perturbed / far-from-nudge unit-sphere embeddings
+        # should default to full absolute styling (gate=1) instead of stalling on stale state.
+        ood_n = max(8, bsz // 8)
+        ood_emb = F.normalize(torch.randn(ood_n, emb.shape[-1], device=emb.device, dtype=emb.dtype), p=2, dim=-1)
+        ood_cond = model.encode_cond(ood_emb, z_curr[:ood_n])
+        ood_logits = model.predict_gate_logits(ood_cond)
+        ood_gate_loss = F.binary_cross_entropy_with_logits(ood_logits, torch.ones_like(ood_logits))
+        gate_loss = gate_loss + 0.18 * ood_gate_loss
 
     # 2. Conditional Flow Matching (OT-CFM linear interpolation path x_t = (1 - t) * x_0 + t * z_target)
     x_0 = torch.randn_like(z_target)

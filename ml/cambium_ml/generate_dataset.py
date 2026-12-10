@@ -24,7 +24,7 @@ from .genome import (
     friendly_to_vector,
     load_golden_anchors,
 )
-from .nudges import NUDGE_OPS, NudgeOp
+from .nudges import NUDGE_BY_ID, NUDGE_OPS, NudgeOp
 
 
 ABSOLUTE_WRAPPERS = (
@@ -146,21 +146,29 @@ def generate_split(
     golden_archs = [a for a in archetypes if a.is_golden]
     multimodal_keys = list(MULTIMODAL_CONCEPTS.keys())
 
-    # Proportions:
-    # 22% canonical archetype absolutes (with Golden Anchor upweighting)
-    # 12% multi-modal broad concepts (teaches CFM sharp multi-modality!)
-    # 16% compositional archetype + modifier absolutes
-    #  8% continuous blends between two archetypes
-    # 20% single-axis stateful nudges (exact untouched preservation)
-    # 16% compound 2-3 axis stateful nudges (exact untouched preservation)
-    #  6% explicit preservation-clause nudges ("keep X, nudge Y")
-    n_abs = int(n_samples * 0.22)
-    n_multi = int(n_samples * 0.12)
-    n_comp = int(n_samples * 0.16)
-    n_blend = int(n_samples * 0.08)
-    n_nudge1 = int(n_samples * 0.20)
-    n_nudge_multi = int(n_samples * 0.16)
-    n_nudge_pres = n_samples - (n_abs + n_multi + n_comp + n_blend + n_nudge1 + n_nudge_multi)
+    # Proportions (36k default train):
+    # 18% canonical archetype absolutes (with Golden Anchor upweighting)
+    # 10% multi-modal broad concepts (teaches CFM sharp multi-modality!)
+    # 10% general compositional absolutes (archetype + 1-2 random modifiers)
+    #  8% dedicated polarity-inversion compositions (dark <-> light preserving voice/structure)
+    # 11% dedicated color-quality & explicit-hue compositions (incl. pastel & multimodal concepts)
+    #  6% dedicated voice & structure overrides (serif/mono/brutalist/rounded onto concepts & archetypes)
+    #  6% continuous blends between two archetypes
+    # 14% single-axis stateful nudges (exact untouched preservation)
+    # 12% compound 2-3 axis stateful nudges (exact untouched preservation)
+    #  5% explicit preservation-clause nudges ("keep X, nudge Y")
+    n_abs = int(n_samples * 0.18)
+    n_multi = int(n_samples * 0.09)
+    n_comp = int(n_samples * 0.09)
+    n_pol_inv = int(n_samples * 0.07)
+    n_color_comp = int(n_samples * 0.11)
+    n_voice_comp = int(n_samples * 0.06)
+    n_blend = int(n_samples * 0.04)
+    n_nudge1 = int(n_samples * 0.17)
+    n_nudge_multi = int(n_samples * 0.14)
+    n_nudge_pres = n_samples - (
+        n_abs + n_multi + n_comp + n_pol_inv + n_color_comp + n_voice_comp + n_blend + n_nudge1 + n_nudge_multi
+    )
 
     all_ones = [1] * GENOME_DIM
     records: list[dict[str, Any]] = []
@@ -224,6 +232,142 @@ def generate_split(
                 all_ones,
                 {"archetype": arch.id, "mods": [o.id for o in ops]},
             )
+        )
+
+    # 3b. Dedicated Polarity-Inversion Compositions (dark <-> light while preserving voice/geometry/hue)
+    # Filter out phrases that contain hard temporal/polarity contradictions (e.g. never pair "sunlit" with "midnight")
+    dark_words = ("midnight", "nocturnal", "night", "dark", "dusk", "dim-lit", "low-lit", "obsidian", "2am", "shadow")
+    light_words = ("sunlit", "daylight", "morning", "sunny", "bright white", "ivory", "alabaster", "snow", "pastel")
+
+    def _clean_phrase_for_inversion(arch_obj: Archetype, to_dark: bool) -> str | None:
+        forbidden = light_words if to_dark else dark_words
+        valid = [p for p in arch_obj.phrases if not any(w in p.lower() for w in forbidden)]
+        if not valid:
+            return None
+        return valid[int(rng.integers(0, len(valid)))]
+
+    dark_archs = [a for a in archetypes if float(a.genome["polarity"]) < 0.5]
+    light_archs = [a for a in archetypes if float(a.genome["polarity"]) >= 0.5]
+    op_dark = NUDGE_BY_ID["darker"]
+    op_light = NUDGE_BY_ID["lighter"]
+    voice_override_ids = ("more_serif", "more_mono", "more_sans")
+    invertible_concepts = [k for k in multimodal_keys if k not in ("dark mode", "light mode", "pastel")]
+
+    for _ in range(n_pol_inv):
+        invert_to_dark = rng.random() < 0.5
+        base_phrase: str | None = None
+        if rng.random() < 0.42:
+            # Compose polarity inversion onto a broad multimodal concept
+            concept = invertible_concepts[int(rng.integers(0, len(invertible_concepts)))]
+            chosen_id = MULTIMODAL_CONCEPTS[concept][int(rng.integers(0, len(MULTIMODAL_CONCEPTS[concept])))]
+            arch = arch_by_id[chosen_id]
+            base_phrase = concept
+        else:
+            pool_archs = light_archs if invert_to_dark else dark_archs
+            for _attempt in range(8):
+                cand = pool_archs[int(rng.integers(0, len(pool_archs)))]
+                p_clean = _clean_phrase_for_inversion(cand, invert_to_dark)
+                if p_clean is not None:
+                    arch = cand
+                    base_phrase = p_clean
+                    break
+            if base_phrase is None:
+                concept = invertible_concepts[int(rng.integers(0, len(invertible_concepts)))]
+                arch = arch_by_id[MULTIMODAL_CONCEPTS[concept][0]]
+                base_phrase = concept
+
+        z_target = sample_archetype_vector(arch, rng, jitter_scale=0.55)
+        pol_op = op_dark if invert_to_dark else op_light
+        z_target = pol_op.apply_fn(z_target, rng, 1.0)
+        pol_mod = pol_op.modifier_phrases[int(rng.integers(0, len(pol_op.modifier_phrases)))]
+
+        # 30% of the time also specify a voice/hue modifier to train 3-way composition (e.g. "dark mode serif minimalist")
+        if rng.random() < 0.32:
+            v_op = NUDGE_BY_ID[voice_override_ids[int(rng.integers(0, len(voice_override_ids)))]]
+            z_target = v_op.apply_fn(z_target, rng, 1.0)
+            v_mod = v_op.modifier_phrases[int(rng.integers(0, min(2, len(v_op.modifier_phrases))))]
+            prompt = f"{pol_mod} {v_mod} {base_phrase}" if rng.random() < 0.7 else f"{pol_mod} {base_phrase}, {v_mod}"
+        else:
+            prompt = f"{pol_mod} {base_phrase}" if rng.random() < 0.78 else f"{base_phrase}, {pol_mod}"
+
+        z_curr = _sample_random_valid_state(archetypes, rng)
+        records.append(
+            _make_record(prompt, z_curr, z_target, "compositional_polarity", all_ones, {"archetype": arch.id, "invert_to_dark": invert_to_dark})
+        )
+
+    # 3c. Dedicated Color-Quality & Explicit-Hue Compositions (including pastel/neon x concepts/archetypes)
+    color_quality_ids = ("pastel", "pastel", "neon", "neon", "monochrome", "more_vivid", "quieter_muted", "warmer", "cooler")
+    hue_op_ids = (
+        "accent_vermilion",
+        "accent_gold",
+        "accent_green",
+        "accent_teal",
+        "accent_cobalt",
+        "accent_violet",
+        "accent_coral",
+    )
+    for _ in range(n_color_comp):
+        if rng.random() < 0.45:
+            concept = multimodal_keys[int(rng.integers(0, len(multimodal_keys)))]
+            chosen_id = MULTIMODAL_CONCEPTS[concept][int(rng.integers(0, len(MULTIMODAL_CONCEPTS[concept])))]
+            arch = arch_by_id[chosen_id]
+            base_phrase = concept
+        else:
+            arch = archetypes[int(rng.integers(0, len(archetypes)))]
+            base_phrase = arch.phrases[int(rng.integers(0, len(arch.phrases)))]
+
+        z_target = sample_archetype_vector(arch, rng, jitter_scale=0.55)
+        r_mode = float(rng.random())
+        if r_mode < 0.35:
+            # Pure color quality modifier (heavy weight on pastel, monochrome, muted, vivid)
+            cq_op = NUDGE_BY_ID[color_quality_ids[int(rng.integers(0, len(color_quality_ids)))]]
+            z_target = cq_op.apply_fn(z_target, rng, 1.0)
+            mod_text = cq_op.modifier_phrases[int(rng.integers(0, len(cq_op.modifier_phrases)))]
+            prompt = f"{mod_text} {base_phrase}" if rng.random() < 0.8 else f"{base_phrase}, {mod_text}"
+        elif r_mode < 0.72:
+            # Explicit prefix hue override (e.g. "warm amber ...", "mustard yellow ...", "glacier blue ...")
+            h_op = NUDGE_BY_ID[hue_op_ids[int(rng.integers(0, len(hue_op_ids)))]]
+            z_target = h_op.apply_fn(z_target, rng, 1.0)
+            h_mod = h_op.modifier_phrases[int(rng.integers(0, len(h_op.modifier_phrases)))]
+            prompt = f"{h_mod} {base_phrase}" if rng.random() < 0.78 else f"{base_phrase}, {h_mod}"
+        else:
+            # Two-way pastel + explicit hue composition (apply hue first, then pastel preserving that hue!)
+            h_op = NUDGE_BY_ID[hue_op_ids[int(rng.integers(0, len(hue_op_ids)))]]
+            z_target = h_op.apply_fn(z_target, rng, 1.0)
+            # Ensure bg_chroma >= 0.3 so _op_pastel preserves the newly chosen hue rather than picking a random one
+            z_target[KEY_TO_IDX["bg_chroma"]] = max(float(z_target[KEY_TO_IDX["bg_chroma"]]), 0.45)
+            z_target[KEY_TO_IDX["bg_hue_cos"]] = z_target[KEY_TO_IDX["accent_hue_cos"]]
+            z_target[KEY_TO_IDX["bg_hue_sin"]] = z_target[KEY_TO_IDX["accent_hue_sin"]]
+            z_target = NUDGE_BY_ID["pastel"].apply_fn(z_target, rng, 1.0)
+            p_mod = NUDGE_BY_ID["pastel"].modifier_phrases[int(rng.integers(0, len(NUDGE_BY_ID["pastel"].modifier_phrases)))]
+            h_mod = h_op.modifier_phrases[int(rng.integers(0, min(3, len(h_op.modifier_phrases))))]
+            prompt = f"{p_mod} {h_mod} {base_phrase}"
+
+        z_curr = _sample_random_valid_state(archetypes, rng)
+        records.append(
+            _make_record(prompt, z_curr, clamp_vector(z_target), "compositional_color", all_ones, {"archetype": arch.id})
+        )
+
+    # 3d. Dedicated Voice & Structure Overrides (serif / monospace / brutalist / soft rounded onto concepts & archetypes)
+    vs_op_ids = ("more_mono", "more_serif", "more_sans", "more_brutalist", "rounder_corners", "softer_playful", "delicate_display", "heavier_display")
+    for _ in range(n_voice_comp):
+        if rng.random() < 0.45:
+            concept = multimodal_keys[int(rng.integers(0, len(multimodal_keys)))]
+            chosen_id = MULTIMODAL_CONCEPTS[concept][int(rng.integers(0, len(MULTIMODAL_CONCEPTS[concept])))]
+            arch = arch_by_id[chosen_id]
+            base_phrase = concept
+        else:
+            arch = archetypes[int(rng.integers(0, len(archetypes)))]
+            base_phrase = arch.phrases[int(rng.integers(0, len(arch.phrases)))]
+
+        z_target = sample_archetype_vector(arch, rng, jitter_scale=0.55)
+        vs_op = NUDGE_BY_ID[vs_op_ids[int(rng.integers(0, len(vs_op_ids)))]]
+        z_target = vs_op.apply_fn(z_target, rng, 1.0)
+        vs_mod = vs_op.modifier_phrases[int(rng.integers(0, len(vs_op.modifier_phrases)))]
+        prompt = f"{vs_mod} {base_phrase}" if rng.random() < 0.72 else f"{base_phrase}, {vs_mod}"
+        z_curr = _sample_random_valid_state(archetypes, rng)
+        records.append(
+            _make_record(prompt, z_curr, clamp_vector(z_target), "compositional_voice", all_ones, {"archetype": arch.id, "op": vs_op.id})
         )
 
     # 4. Continuous archetype blends
@@ -446,8 +590,8 @@ def write_jsonl(path: Path, records: list[dict[str, Any]]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate Cambium Part-2 training and evaluation datasets.")
-    parser.add_argument("--train-size", type=int, default=24000)
-    parser.add_argument("--val-size", type=int, default=2400)
+    parser.add_argument("--train-size", type=int, default=36000)
+    parser.add_argument("--val-size", type=int, default=3000)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--out-dir", type=Path, default=Path(__file__).resolve().parents[1] / "data")
     args = parser.parse_args()

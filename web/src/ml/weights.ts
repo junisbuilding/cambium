@@ -43,6 +43,7 @@ export interface LoadedModelAssets {
 }
 
 const CACHE_NAME = 'cambium-models-v1';
+const FLOW_WEIGHTS_VERSION = '3';
 
 async function fetchWithCacheAndProgress(
   url: string,
@@ -122,7 +123,7 @@ export async function loadModelAssets(
   const [vocabResp, minilmManResp, flowManResp] = await Promise.all([
     fetch(`${baseUrl}/vocab.json`),
     fetch(`${baseUrl}/minilm_manifest.json`),
-    fetch(`${baseUrl}/cambium_flow_manifest.json`),
+    fetch(`${baseUrl}/cambium_flow_manifest.json?v=${FLOW_WEIGHTS_VERSION}`),
   ]);
 
   if (!vocabResp.ok || !minilmManResp.ok || !flowManResp.ok) {
@@ -151,7 +152,7 @@ export async function loadModelAssets(
       loadedMini = n;
       report();
     }),
-    fetchWithCacheAndProgress(`${baseUrl}/cambium_flow_f32.bin`, (n) => {
+    fetchWithCacheAndProgress(`${baseUrl}/cambium_flow_f32.bin?v=${FLOW_WEIGHTS_VERSION}`, (n) => {
       loadedFlow = n;
       report();
     }),

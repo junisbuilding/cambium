@@ -130,6 +130,7 @@ GOLDEN_EXTRA_PHRASES: dict[str, tuple[str, ...]] = {
         "late evening literary salon",
         "cozy wood-paneled library",
         "quiet nocturnal study",
+        "dim-lit mahogany reading parlor",
     ),
     "brutalist-concrete": (
         "brutalist concrete zine",
@@ -537,8 +538,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             "soft warm meringue and gold typography",
         ),
         genome=_g(
-            polarity=0.97, ground_depth=0.64, bg_hue_deg=44, bg_chroma=0.34,
-            accent_hue_deg=8, accent_chroma=0.66, accent_lightness=0.48, secondary_hue_shift=0.76,
+            polarity=0.97, ground_depth=0.64, bg_hue_deg=44, bg_chroma=0.62,
+            accent_hue_deg=8, accent_chroma=0.52, accent_lightness=0.84, secondary_hue_shift=0.76,
             surface_grain=0.28, voice_serif=0.96, type_mono=0.0, type_organic=0.82,
             display_weight=0.34, type_scale=0.74, tracking_leading=0.72,
             radius=0.76, border_weight=0.26, elevation=0.34, ornament_rules=0.88,
@@ -715,6 +716,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             "intimate subterranean jazz club",
             "sultry nocturnal wine-red and amber",
             "warm soulful late night music",
+            "dim-lit vintage cocktail lounge",
+            "low-lit prohibition parlor after dark",
         ),
         genome=_g(
             polarity=0.07, ground_depth=0.58, bg_hue_deg=352, bg_chroma=0.62,
@@ -897,8 +900,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             "ethereal soft lilac reading space",
         ),
         genome=_g(
-            polarity=0.93, ground_depth=0.48, bg_hue_deg=296, bg_chroma=0.42,
-            accent_hue_deg=304, accent_chroma=0.68, accent_lightness=0.46, secondary_hue_shift=-0.46,
+            polarity=0.95, ground_depth=0.58, bg_hue_deg=296, bg_chroma=0.72,
+            accent_hue_deg=304, accent_chroma=0.52, accent_lightness=0.86, secondary_hue_shift=-0.46,
             surface_grain=0.24, voice_serif=0.84, type_mono=0.0, type_organic=0.78,
             display_weight=0.34, type_scale=0.62, tracking_leading=0.8,
             radius=0.78, border_weight=0.24, elevation=0.44, ornament_rules=0.54,
@@ -965,6 +968,87 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             density=0.68, measure=0.46, alignment=0.84, motion_tempo=0.3, motion_bounce=0.18,
         ),
     ),
+    Archetype(
+        id="pastel-chalk-studio",
+        name="Chalk Pastel Studio",
+        phrases=(
+            "soft pastel studio stationery",
+            "airy blush and mint pastel design",
+            "gentle chalky pastel minimalism",
+            "powder pink and pale sage minimal interface",
+            "calm matte pastel stationery",
+            "delicate sorbet pastel light aesthetic",
+        ),
+        genome=_g(
+            polarity=0.96, ground_depth=0.58, bg_hue_deg=346, bg_chroma=0.74,
+            accent_hue_deg=162, accent_chroma=0.48, accent_lightness=0.88, secondary_hue_shift=0.68,
+            surface_grain=0.16, voice_serif=0.18, type_mono=0.0, type_organic=0.42,
+            display_weight=0.42, type_scale=0.54, tracking_leading=0.72,
+            radius=0.64, border_weight=0.22, elevation=0.22, ornament_rules=0.22,
+            density=0.78, measure=0.52, alignment=0.34, motion_tempo=0.36, motion_bounce=0.24,
+            ),
+        hue_jitter_deg=42.0,
+    ),
+    Archetype(
+        id="nordic-glacier-daylight",
+        name="Nordic Glacier Daylight",
+        phrases=(
+            "crisp Nordic winter morning light",
+            "pale glacier blue clean interface",
+            "bright frosty Scandinavian minimal app",
+            "cool ice-blue white gallery space",
+            "daylight Arctic snow and pale azure",
+            "clean frozen fjord minimalism",
+        ),
+        genome=_g(
+            polarity=0.97, ground_depth=0.72, bg_hue_deg=232, bg_chroma=0.56,
+            accent_hue_deg=238, accent_chroma=0.62, accent_lightness=0.52, secondary_hue_shift=-0.18,
+            surface_grain=0.08, voice_serif=0.06, type_mono=0.08, type_organic=0.12,
+            display_weight=0.46, type_scale=0.52, tracking_leading=0.68,
+            radius=0.38, border_weight=0.26, elevation=0.24, ornament_rules=0.2,
+            density=0.76, measure=0.58, alignment=0.06, motion_tempo=0.56, motion_bounce=0.08,
+        ),
+    ),
+    Archetype(
+        id="overcast-european-print",
+        name="Overcast European Print",
+        phrases=(
+            "rainy afternoon European streetcar stub",
+            "overcast vintage continental transit paper",
+            "damp newsprint cafe receipt in daylight",
+            "textured weathered old-world travel ticket",
+            "muted afternoon drizzle paper ephemera",
+            "analog European railway paper pass",
+        ),
+        genome=_g(
+            polarity=0.91, ground_depth=0.36, bg_hue_deg=92, bg_chroma=0.34,
+            accent_hue_deg=226, accent_chroma=0.52, accent_lightness=0.46, secondary_hue_shift=-0.62,
+            surface_grain=0.72, voice_serif=0.58, type_mono=0.32, type_organic=0.38,
+            display_weight=0.52, type_scale=0.5, tracking_leading=0.54,
+            radius=0.14, border_weight=0.48, elevation=0.16, ornament_rules=0.62,
+            density=0.52, measure=0.54, alignment=0.14, motion_tempo=0.42, motion_bounce=0.12,
+        ),
+    ),
+    Archetype(
+        id="mediterranean-citrus-sun",
+        name="Mediterranean Citrus Sun",
+        phrases=(
+            "sunlit Italian Riviera summer poster",
+            "bright Mediterranean lemon and cobalt ceramic",
+            "warm coastal afternoon travel brochure",
+            "vivid terracotta orange and azure sea tile",
+            "cheerful sunlit southern coast postcard",
+            "crisp whitewashed coastal villa and citrus",
+        ),
+        genome=_g(
+            polarity=0.97, ground_depth=0.72, bg_hue_deg=86, bg_chroma=0.36,
+            accent_hue_deg=242, accent_chroma=0.84, accent_lightness=0.48, secondary_hue_shift=-0.88,
+            surface_grain=0.34, voice_serif=0.76, type_mono=0.0, type_organic=0.54,
+            display_weight=0.56, type_scale=0.68, tracking_leading=0.6,
+            radius=0.44, border_weight=0.34, elevation=0.28, ornament_rules=0.64,
+            density=0.64, measure=0.54, alignment=0.48, motion_tempo=0.54, motion_bounce=0.38,
+        ),
+    ),
 ]
 
 
@@ -997,6 +1081,7 @@ MULTIMODAL_CONCEPTS: dict[str, tuple[str, ...]] = {
     "music": ("hifi-manual-1974", "velvet-jazz-lounge", "teenage-engineering", "acid-techno-flyer"),
     "nature": ("cambium-botanical", "pacific-northwest-pine", "desert-terracotta-adobe", "coral-reef-tropical", "solarpunk-greenhouse"),
     "space": ("apollo-flight-manual", "cybernetic-hud-telemetry", "arctic-aurora-night", "obsidian-luxury-supercar"),
+    "pastel": ("pastel-chalk-studio", "lavender-dream-journal", "french-patisserie", "miyazaki-morning"),
 }
 
 

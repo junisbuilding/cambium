@@ -52,6 +52,7 @@ def _op_darker(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
     # Decisive dark mode snap (never land in mid-grey mud)
     if out[p_idx] > 0.5:
         out[p_idx] = float(rng.uniform(0.03, 0.12))
+        out[KEY_TO_IDX["accent_lightness"]] = float(rng.uniform(0.66, 0.84))
     else:
         out[p_idx] = clamp(float(out[p_idx]) - 0.04 * s, 0.02, 0.14)
         _add(out, "ground_depth", 0.24 * s, 0.0, 1.0)
@@ -63,9 +64,44 @@ def _op_lighter(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray
     p_idx = KEY_TO_IDX["polarity"]
     if out[p_idx] < 0.5:
         out[p_idx] = float(rng.uniform(0.88, 0.97))
+        if float(out[KEY_TO_IDX["accent_lightness"]]) > 0.62:
+            out[KEY_TO_IDX["accent_lightness"]] = float(rng.uniform(0.42, 0.56))
     else:
         out[p_idx] = clamp(float(out[p_idx]) + 0.04 * s, 0.84, 0.99)
         _add(out, "ground_depth", 0.24 * s, 0.0, 1.0)
+    return clamp_vector(out)
+
+
+def _op_neon(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
+    out = z.copy()
+    _set_toward(out, "accent_chroma", float(rng.uniform(0.88, 1.0)), clamp(0.92 * s, 0.78, 1.0))
+    if float(out[KEY_TO_IDX["polarity"]]) < 0.5:
+        _set_toward(out, "accent_lightness", float(rng.uniform(0.70, 0.86)), clamp(0.85 * s, 0.65, 1.0))
+    else:
+        _set_toward(out, "accent_lightness", float(rng.uniform(0.46, 0.56)), clamp(0.85 * s, 0.65, 1.0))
+    # If starting accent was desaturated, pick a vivid neon hue (electric lime, cyan, magenta, acid yellow)
+    if float(z[KEY_TO_IDX["accent_chroma"]]) < 0.35:
+        neon_hues = (138.0, 198.0, 328.0, 108.0, 268.0)
+        nh = neon_hues[int(rng.integers(0, len(neon_hues)))] + float(rng.uniform(-12.0, 12.0))
+        _shift_hue(out, "accent_hue_cos", "accent_hue_sin", nh, 0.9)
+    return clamp_vector(out)
+
+
+def _op_pastel(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
+    out = z.copy()
+    # Pastel lives on airy tinted light grounds with high-lightness, gentle-chroma accent fills
+    out[KEY_TO_IDX["polarity"]] = float(rng.uniform(0.93, 0.99))
+    _set_toward(out, "ground_depth", float(rng.uniform(0.48, 0.72)), clamp(0.75 * s, 0.55, 1.0))
+    _set_toward(out, "bg_chroma", float(rng.uniform(0.64, 0.88)), clamp(0.88 * s, 0.72, 1.0))
+    _set_toward(out, "accent_chroma", float(rng.uniform(0.36, 0.58)), clamp(0.85 * s, 0.7, 1.0))
+    _set_toward(out, "accent_lightness", float(rng.uniform(0.82, 0.96)), clamp(0.92 * s, 0.78, 1.0))
+    # If the starting ground had near-zero tint, pick a pleasant pastel hue sector
+    if float(z[KEY_TO_IDX["bg_chroma"]]) < 0.16:
+        pastel_hues = (346.0, 296.0, 162.0, 224.0, 46.0)
+        bh = pastel_hues[int(rng.integers(0, len(pastel_hues)))] + float(rng.uniform(-14.0, 14.0))
+        ah = (bh + float(rng.choice([-35.0, 0.0, 35.0, 145.0]))) % 360.0
+        _shift_hue(out, "bg_hue_cos", "bg_hue_sin", bh, 0.92)
+        _shift_hue(out, "accent_hue_cos", "accent_hue_sin", ah, 0.85)
     return clamp_vector(out)
 
 
@@ -122,13 +158,27 @@ def _op_monochrome(z: np.ndarray, _rng: np.random.Generator, s: float) -> np.nda
     return clamp_vector(out)
 
 
-def _make_accent_hue_op(target_deg: float, spread: float = 10.0) -> Callable[[np.ndarray, np.random.Generator, float], np.ndarray]:
+def _make_accent_hue_op(
+    target_deg: float,
+    spread: float = 10.0,
+    tint_bg: bool = False,
+    pastel_fill: bool = False,
+) -> Callable[[np.ndarray, np.random.Generator, float], np.ndarray]:
     def _fn(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
         out = z.copy()
         deg = target_deg + float(rng.uniform(-spread, spread))
-        _shift_hue(out, "accent_hue_cos", "accent_hue_sin", deg, clamp(0.86 * s, 0.68, 1.0))
+        _shift_hue(out, "accent_hue_cos", "accent_hue_sin", deg, clamp(0.92 * s, 0.78, 1.0))
+        if tint_bg:
+            _shift_hue(out, "bg_hue_cos", "bg_hue_sin", deg, clamp(0.75 * s, 0.55, 0.95))
+            bg_c_idx = KEY_TO_IDX["bg_chroma"]
+            out[bg_c_idx] = clamp(max(float(out[bg_c_idx]), 0.42), 0.0, 0.88)
         idx = KEY_TO_IDX["accent_chroma"]
-        out[idx] = clamp(max(float(out[idx]), 0.62), 0.0, 0.96)
+        if pastel_fill:
+            out[idx] = clamp(float(rng.uniform(0.38, 0.58)), 0.0, 1.0)
+            if float(out[KEY_TO_IDX["polarity"]]) > 0.5:
+                out[KEY_TO_IDX["accent_lightness"]] = float(rng.uniform(0.80, 0.94))
+        else:
+            out[idx] = clamp(max(float(out[idx]), 0.64), 0.0, 0.96)
         return clamp_vector(out)
     return _fn
 
@@ -367,8 +417,8 @@ NUDGE_OPS: list[NudgeOp] = [
             "dark theme version",
             "go dark",
         ),
-        modifier_phrases=("dark mode", "nocturnal dark", "in dark mode", "night edition"),
-        touched_keys=("polarity", "ground_depth"),
+        modifier_phrases=("dark mode", "nocturnal dark", "in dark mode", "night edition", "dark"),
+        touched_keys=("polarity", "ground_depth", "accent_lightness"),
         apply_fn=_op_darker,
     ),
     NudgeOp(
@@ -384,9 +434,40 @@ NUDGE_OPS: list[NudgeOp] = [
             "light theme version",
             "not dark",
         ),
-        modifier_phrases=("light mode", "bright daylight", "on light paper", "daytime edition"),
-        touched_keys=("polarity", "ground_depth"),
+        modifier_phrases=("light mode", "bright daylight", "clean white daytime", "daylight white", "sunlit morning", "on light paper"),
+        touched_keys=("polarity", "ground_depth", "accent_lightness"),
         apply_fn=_op_lighter,
+    ),
+    NudgeOp(
+        id="neon",
+        conflict_group="color_quality",
+        phrases=(
+            "neon",
+            "more neon",
+            "make it neon",
+            "electric neon accents",
+            "fluorescent neon glow",
+            "punchy neon colors",
+        ),
+        modifier_phrases=("neon", "electric neon", "fluorescent neon", "vivid neon"),
+        touched_keys=("accent_chroma", "accent_lightness", "accent_hue_cos", "accent_hue_sin"),
+        apply_fn=_op_neon,
+    ),
+    NudgeOp(
+        id="pastel",
+        conflict_group="color_quality",
+        phrases=(
+            "pastel",
+            "more pastel",
+            "make it pastel",
+            "make it more pastel",
+            "soft pastel palette",
+            "airy chalky pastel colors",
+            "gentle pastel tones",
+        ),
+        modifier_phrases=("pastel", "soft pastel", "airy pastel", "chalky pastel"),
+        touched_keys=("polarity", "ground_depth", "bg_chroma", "accent_chroma", "accent_lightness", "bg_hue_cos", "bg_hue_sin", "accent_hue_cos", "accent_hue_sin"),
+        apply_fn=_op_pastel,
     ),
     NudgeOp(
         id="softer_ground",
@@ -485,57 +566,57 @@ NUDGE_OPS: list[NudgeOp] = [
         id="accent_vermilion",
         conflict_group="accent_hue",
         phrases=("vermilion red accent", "shift accent to crimson red", "make the accent scarlet", "try a bold red accent"),
-        modifier_phrases=("with vermilion red accent", "with crimson highlights"),
+        modifier_phrases=("vermilion red", "crimson red", "with vermilion red accent", "terracotta red"),
         touched_keys=("accent_hue_cos", "accent_hue_sin", "accent_chroma"),
-        apply_fn=_make_accent_hue_op(26.0),
+        apply_fn=_make_accent_hue_op(28.0),
     ),
     NudgeOp(
         id="accent_gold",
         conflict_group="accent_hue",
-        phrases=("amber gold accent", "shift accent to ochre gold", "warm brass yellow accent", "try golden highlights"),
-        modifier_phrases=("with antique gold accent", "with amber highlights"),
+        phrases=("amber gold accent", "shift accent to ochre gold", "warm brass yellow accent", "try golden highlights", "mustard yellow accent"),
+        modifier_phrases=("warm amber", "glowing amber", "amber", "mustard yellow", "ochre yellow", "golden yellow", "with amber highlights"),
         touched_keys=("accent_hue_cos", "accent_hue_sin", "accent_chroma"),
-        apply_fn=_make_accent_hue_op(78.0),
+        apply_fn=_make_accent_hue_op(78.0, spread=9.0),
     ),
     NudgeOp(
         id="accent_green",
         conflict_group="accent_hue",
-        phrases=("forest green accent", "shift accent to sage emerald", "botanical green highlights", "make accents moss green"),
-        modifier_phrases=("with botanical green accent", "with emerald moss highlights"),
+        phrases=("forest green accent", "shift accent to sage emerald", "botanical green highlights", "make accents moss green", "mint matcha green"),
+        modifier_phrases=("forest green", "mint matcha", "botanical green", "sage green", "emerald green", "with botanical green accent"),
         touched_keys=("accent_hue_cos", "accent_hue_sin", "accent_chroma"),
-        apply_fn=_make_accent_hue_op(148.0),
+        apply_fn=_make_accent_hue_op(148.0, spread=16.0),
     ),
     NudgeOp(
         id="accent_teal",
         conflict_group="accent_hue",
         phrases=("cyan teal accent", "shift accent to ocean turquoise", "try an electric cyan accent", "make accents teal"),
-        modifier_phrases=("with cyan teal accent", "with turquoise highlights"),
+        modifier_phrases=("cyan teal", "turquoise", "with cyan teal accent"),
         touched_keys=("accent_hue_cos", "accent_hue_sin", "accent_chroma"),
         apply_fn=_make_accent_hue_op(198.0),
     ),
     NudgeOp(
         id="accent_cobalt",
         conflict_group="accent_hue",
-        phrases=("cobalt blue accent", "shift accent to electric indigo blue", "make the accent royal blue", "try cobalt highlights"),
-        modifier_phrases=("with electric cobalt accent", "with deep blue highlights"),
-        touched_keys=("accent_hue_cos", "accent_hue_sin", "accent_chroma"),
-        apply_fn=_make_accent_hue_op(258.0),
+        phrases=("cobalt blue accent", "shift accent to electric indigo blue", "make the accent royal blue", "try cobalt highlights", "glacier blue palette"),
+        modifier_phrases=("cobalt blue", "glacier blue", "icy blue", "deep blue", "with electric cobalt accent"),
+        touched_keys=("accent_hue_cos", "accent_hue_sin", "accent_chroma", "bg_hue_cos", "bg_hue_sin", "bg_chroma"),
+        apply_fn=_make_accent_hue_op(242.0, spread=14.0, tint_bg=True),
     ),
     NudgeOp(
         id="accent_violet",
         conflict_group="accent_hue",
-        phrases=("violet purple accent", "shift accent to plum lavender", "try an ultraviolet accent", "make accents purple"),
-        modifier_phrases=("with ultraviolet accent", "with plum violet highlights"),
-        touched_keys=("accent_hue_cos", "accent_hue_sin", "accent_chroma"),
-        apply_fn=_make_accent_hue_op(302.0),
+        phrases=("violet purple accent", "shift accent to plum lavender", "try an ultraviolet accent", "make accents purple", "soft lavender lilac"),
+        modifier_phrases=("lavender", "lilac violet", "ultraviolet purple", "with plum violet highlights"),
+        touched_keys=("accent_hue_cos", "accent_hue_sin", "accent_chroma", "bg_hue_cos", "bg_hue_sin", "bg_chroma"),
+        apply_fn=_make_accent_hue_op(300.0, spread=12.0, tint_bg=True),
     ),
     NudgeOp(
         id="accent_coral",
         conflict_group="accent_hue",
-        phrases=("coral pink accent", "shift accent to fluorescent magenta rose", "try a warm flamingo coral accent", "make accents pink"),
-        modifier_phrases=("with coral magenta accent", "with rose pink highlights"),
-        touched_keys=("accent_hue_cos", "accent_hue_sin", "accent_chroma"),
-        apply_fn=_make_accent_hue_op(352.0),
+        phrases=("coral pink accent", "shift accent to fluorescent magenta rose", "try a warm flamingo coral accent", "make accents pink", "blush rose pink"),
+        modifier_phrases=("blush pink", "coral pink", "dusty rose", "with rose pink highlights"),
+        touched_keys=("accent_hue_cos", "accent_hue_sin", "accent_chroma", "accent_lightness"),
+        apply_fn=_make_accent_hue_op(352.0, spread=12.0, pastel_fill=False),
     ),
     NudgeOp(
         id="more_serif",
@@ -547,7 +628,7 @@ NUDGE_OPS: list[NudgeOp] = [
             "use Fraunces serif headings",
             "make the typography more magazine-like",
         ),
-        modifier_phrases=("with editorial serif typography", "serif bookish"),
+        modifier_phrases=("serif", "editorial serif", "with editorial serif typography", "serif bookish"),
         touched_keys=("voice_serif", "type_mono", "ornament_rules"),
         apply_fn=_op_more_serif,
     ),
@@ -561,7 +642,7 @@ NUDGE_OPS: list[NudgeOp] = [
             "feel more like a terminal",
             "technical fixed-width typography",
         ),
-        modifier_phrases=("with technical monospace type", "monospace terminal"),
+        modifier_phrases=("monospace", "fixed-width monospace", "with technical monospace type", "monospace terminal"),
         touched_keys=("voice_serif", "type_mono"),
         apply_fn=_op_more_mono,
     ),
@@ -659,8 +740,16 @@ NUDGE_OPS: list[NudgeOp] = [
     NudgeOp(
         id="rounder_corners",
         conflict_group="radius",
-        phrases=("rounder corners", "more rounded pill shapes", "soften the corners", "curvier gentler shapes"),
-        modifier_phrases=("with soft rounded corners", "pill-like curves"),
+        phrases=(
+            "rounder corners",
+            "more rounded pill shapes",
+            "soften the corners",
+            "soften sharp corners",
+            "round off the sharp edges",
+            "less sharp, rounder corners",
+            "curvier gentler shapes",
+        ),
+        modifier_phrases=("soft rounded", "with soft rounded corners", "pill-like curves"),
         touched_keys=("radius",),
         apply_fn=_op_rounder_corners,
     ),
@@ -748,6 +837,8 @@ NUDGE_OPS: list[NudgeOp] = [
             "more spacious",
             "more whitespace",
             "give it room to breathe",
+            "more breathable",
+            "a bit more breathable and airy",
             "museum gallery spacing",
             "less cramped, airier layout",
             "open up the margins",

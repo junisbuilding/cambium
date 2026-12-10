@@ -487,7 +487,7 @@ function mountApp(): void {
 
     if (neuralEngine) {
       try {
-        const res = await neuralEngine.evolve(clean, base);
+        const res = await neuralEngine.evolve(clean, base, undefined, isReroll ? 0.95 : 0.55);
         if (mySeq !== inferSeq) return;
         lastTokens = res.tokens;
         lastLatencyMs = res.latencyMs;

@@ -1,28 +1,31 @@
 {
-  "archetype_count": 50,
+  "archetype_count": 54,
   "golden_anchor_count": 12,
-  "nudge_operator_count": 47,
-  "multimodal_concept_count": 25,
+  "nudge_operator_count": 49,
+  "multimodal_concept_count": 26,
   "train_audit": {
-    "total_samples": 24000,
-    "unique_prompts": 12698,
+    "total_samples": 36000,
+    "unique_prompts": 20190,
     "kind_counts": {
-      "absolute": 5280,
-      "nudge_compound": 3840,
-      "blend": 1920,
-      "nudge_single": 4800,
-      "multimodal": 2880,
-      "compositional": 3840,
-      "nudge_preserve": 1440
+      "nudge_single": 6120,
+      "nudge_preserve": 1800,
+      "absolute": 6480,
+      "compositional_voice": 2160,
+      "compositional": 3240,
+      "multimodal": 3240,
+      "nudge_compound": 5040,
+      "compositional_color": 3960,
+      "compositional_polarity": 2520,
+      "blend": 1440
     },
-    "dark_ratio": 0.3567,
-    "serif_ratio": 0.4685,
-    "mono_ratio": 0.2254,
+    "dark_ratio": 0.3264,
+    "serif_ratio": 0.4704,
+    "mono_ratio": 0.2213,
     "mid_grey_mud_count": 0,
     "low_contrast_headroom_count": 0,
     "non_finite_count": 0,
     "max_untouched_nudge_drift": 0.0,
-    "mean_touched_nudge_shift": 0.3504,
+    "mean_touched_nudge_shift": 0.3404,
     "bg_hue_norm_range": [
       0.99999,
       1.00001
@@ -31,29 +34,32 @@
       0.99999,
       1.00001
     ],
-    "dim_std_min": 0.1635,
-    "dim_std_max": 0.7771
+    "dim_std_min": 0.1617,
+    "dim_std_max": 0.7894
   },
   "val_audit": {
-    "total_samples": 2400,
-    "unique_prompts": 1613,
+    "total_samples": 3000,
+    "unique_prompts": 2203,
     "kind_counts": {
-      "multimodal": 288,
-      "absolute": 528,
-      "nudge_compound": 384,
-      "compositional": 384,
-      "nudge_single": 480,
-      "blend": 192,
-      "nudge_preserve": 144
+      "absolute": 540,
+      "multimodal": 270,
+      "compositional_polarity": 210,
+      "blend": 120,
+      "nudge_compound": 420,
+      "compositional_color": 330,
+      "nudge_preserve": 150,
+      "compositional_voice": 180,
+      "nudge_single": 510,
+      "compositional": 270
     },
-    "dark_ratio": 0.3579,
-    "serif_ratio": 0.4858,
-    "mono_ratio": 0.2104,
+    "dark_ratio": 0.3283,
+    "serif_ratio": 0.467,
+    "mono_ratio": 0.2167,
     "mid_grey_mud_count": 0,
     "low_contrast_headroom_count": 0,
     "non_finite_count": 0,
     "max_untouched_nudge_drift": 0.0,
-    "mean_touched_nudge_shift": 0.349,
+    "mean_touched_nudge_shift": 0.3346,
     "bg_hue_norm_range": [
       0.99999,
       1.00001
@@ -62,7 +68,7 @@
       0.99999,
       1.00001
     ],
-    "dim_std_min": 0.1648,
-    "dim_std_max": 0.7762
+    "dim_std_min": 0.1661,
+    "dim_std_max": 0.7891
   }
 }

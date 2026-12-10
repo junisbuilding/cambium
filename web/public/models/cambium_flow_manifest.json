@@ -9,10 +9,10 @@
     "defaultSteps": 12,
     "gateSharpness": 1.5,
     "valMetrics": {
-      "val_gate_acc": 0.9973,
-      "val_abs_mae": 0.0886,
-      "val_nudge_target_mae": 0.1463,
-      "val_nudge_preserve_mae": 0.00234
+      "val_gate_acc": 0.9959,
+      "val_abs_mae": 0.0809,
+      "val_nudge_target_mae": 0.1474,
+      "val_nudge_preserve_mae": 0.00185
     }
   },
   "byteLength": 6250192,

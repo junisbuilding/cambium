@@ -154,13 +154,17 @@ export class CambiumInferenceEngine {
   public async evolve(
     prompt: string,
     zCurrGenome: CambiumGenome,
-    seed?: number
+    seed?: number,
+    noiseScale = 0.55
   ): Promise<NeuralEvolutionResult> {
     const t0 = performance.now();
     const tokens = this.tokenizer.encodeWithTokens(prompt);
     const ids = tokens.map((t) => t.id);
     const zCurr = genomeToVector(zCurrGenome);
     const noise = sampleGaussianNoise(seed);
+    if (noiseScale !== 1) {
+      for (let i = 0; i < noise.length; i++) noise[i] *= noiseScale;
+    }
 
     let zOut: Float32Array;
     let gate: Float32Array;
