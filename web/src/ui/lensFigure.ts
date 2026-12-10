@@ -191,8 +191,8 @@ export class LensFigureController {
       <div class="lf-design">
         <div class="lf-block">
           <div class="lf-head">
-            <span>OKLCH Contrast Ladder</span>
-            <span class="lf-meta">bg ${bgHue}° · accent ${acHue}° · ink ${r.metrics.inkContrast.toFixed(1)}:1</span>
+            <span>Color &amp; Contrast Ladder</span>
+            <span class="lf-meta">ground ${bgHue}° · accent ${acHue}° · ink ${r.metrics.inkContrast.toFixed(1)}:1</span>
           </div>
           <div class="lf-ladder">
             ${swatches
@@ -225,8 +225,8 @@ export class LensFigureController {
 
           <div class="lf-block lf-spring-block">
             <div class="lf-head">
-              <span>Motion Spring</span>
-              <span class="lf-meta">k=${Math.round(r.spring.stiffness)} · c=${Math.round(r.spring.damping)}</span>
+              <span>Motion Feel</span>
+              <span class="lf-meta">stiffness ${Math.round(r.spring.stiffness)} · damping ${Math.round(r.spring.damping)}</span>
             </div>
             <svg class="lf-spring-svg" viewBox="0 0 156 54" aria-label="Current theme spring settle curve">
               <line x1="0" y1="${settleTargetY.toFixed(1)}" x2="156" y2="${settleTargetY.toFixed(1)}" class="lf-spring-ref" />
@@ -284,41 +284,41 @@ export class LensFigureController {
 
     const movedCount = gate ? Array.from(gate).filter((v) => v > 0.35).length : GENOME_DIM;
     const gateStatus = gate
-      ? `${movedCount}/26 unlocked · ${GENOME_DIM - movedCount} preserved`
-      : 'Enter a prompt or nudge to inspect live gate';
+      ? `${movedCount}/26 changed · ${GENOME_DIM - movedCount} held steady`
+      : 'Enter a prompt or nudge to inspect which tokens move';
 
     const backendLabel =
       d.backend === 'webgpu'
-        ? 'WebGPU WGSL'
+        ? 'local GPU (WebGPU)'
         : d.backend === 'cpu'
-          ? 'CPU f32'
+          ? 'local CPU'
           : 'preview';
     const latencyLabel = d.latencyMs !== null ? `${Math.round(d.latencyMs)} ms · ${backendLabel}` : backendLabel;
     const salStr =
-      d.salienceDelta !== null
-        ? ` · salience Δ ${d.salienceDelta >= 0 ? '+' : ''}${d.salienceDelta.toFixed(2)}`
+      d.salienceDelta !== null && Math.abs(d.salienceDelta) >= 0.05
+        ? ` · prompt leans ${d.salienceDelta > 0 ? 'ML' : 'Design'}`
         : '';
 
     this.root.innerHTML = `
       <div class="lf-ml">
         <div class="lf-block">
           <div class="lf-head">
-            <span>WordPiece Tokens</span>
-            <span class="lf-meta">all-MiniLM-L6-v2 (int8 · 384d)</span>
+            <span>Input Tokens</span>
+            <span class="lf-meta">sentence embedding (all-MiniLM-L6-v2)</span>
           </div>
           <div class="lf-tokens">${tokenHtml}</div>
         </div>
 
         <div class="lf-block">
           <div class="lf-head">
-            <span>26-Dim Preservation Gate</span>
+            <span>Which Dimensions Moved</span>
             <span class="lf-meta" id="lf-gate-hover">${gateStatus}</span>
           </div>
           <div class="lf-gate-grid">${groupsHtml}</div>
         </div>
 
         <div class="lf-pipeline">
-          <span>MiniLM 384d → 12-step Flow ODE → 26d genome</span>
+          <span>Sentence embedding → 12-step flow model → 26 design tokens</span>
           <span>${latencyLabel}${salStr}</span>
         </div>
       </div>

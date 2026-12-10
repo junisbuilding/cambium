@@ -209,11 +209,11 @@ export class StretchtextController {
     if (snap.lens === 'auto') {
       this.statusEl.textContent = `${snap.inferredLabel} · ${snap.lastSignal}`;
     } else if (snap.lens === 'design') {
-      this.statusEl.textContent = 'Design lens — craft workbench, OKLCH & type vocabulary.';
+      this.statusEl.textContent = 'Design view — live color ladder, variable font specimen, and craft notes.';
     } else if (snap.lens === 'ml') {
-      this.statusEl.textContent = 'ML lens — live WordPiece tokens, 26-dim gate & flow telemetry.';
+      this.statusEl.textContent = 'ML view — live text tokens, per-dimension gate, and inference timing.';
     } else {
-      this.statusEl.textContent = 'Balanced overview — click any dotted phrase to expand.';
+      this.statusEl.textContent = 'Balanced view — click any dotted phrase to expand.';
     }
   }
 }

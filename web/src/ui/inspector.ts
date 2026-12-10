@@ -189,13 +189,13 @@ export class InspectorController {
     const tabAnchors = document.createElement('button');
     tabAnchors.type = 'button';
     tabAnchors.className = 'tab-btn';
-    tabAnchors.textContent = `Anchors (${GOLDEN_ANCHORS.length})`;
+    tabAnchors.textContent = `Presets (${GOLDEN_ANCHORS.length})`;
     tabAnchors.setAttribute('aria-selected', 'true');
 
     const tabGenome = document.createElement('button');
     tabGenome.type = 'button';
     tabGenome.className = 'tab-btn';
-    tabGenome.textContent = 'Genome (26d)';
+    tabGenome.textContent = 'Tokens (26)';
     tabGenome.setAttribute('aria-selected', 'false');
 
     tabs.append(tabAnchors, tabGenome);
@@ -295,14 +295,14 @@ export class InspectorController {
     const copyBtn = document.createElement('button');
     copyBtn.type = 'button';
     copyBtn.className = 'copy-json-btn';
-    copyBtn.textContent = 'Copy Genome JSON';
+    copyBtn.textContent = 'Copy Token JSON';
     copyBtn.addEventListener('click', async () => {
       const g = this.cb.getTargetGenome();
       const payload = JSON.stringify(g, null, 2);
       try {
         await navigator.clipboard.writeText(payload);
-        copyBtn.textContent = 'Copied 26-dim Genome JSON';
-        setTimeout(() => (copyBtn.textContent = 'Copy Genome JSON'), 1600);
+        copyBtn.textContent = 'Copied 26-token JSON';
+        setTimeout(() => (copyBtn.textContent = 'Copy Token JSON'), 1600);
       } catch {
         copyBtn.textContent = 'Clipboard unavailable';
       }
