@@ -144,14 +144,19 @@ class CambiumFlowModel(nn.Module):
         noise: torch.Tensor | None = None,
         steps: int = 12,
         gate_sharpness: float = 1.5,
+        guidance_scale: float = 1.0,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """
-        Integrate flow ODE from x_0 ~ N(0, I) to x_1 using Euler steps, then apply
-        the learned preservation gate against z_curr.
+        Integrate flow ODE from x_0 ~ N(0, I) to x_1 using Euler steps, with optional
+        Classifier-Free Guidance (CFG: v = v_uncond + w * (v_cond - v_uncond)),
+        then apply the learned preservation gate against z_curr.
         Returns (z_out, gate_probs).
         """
         bsz = text_emb.shape[0]
         cond = self.encode_cond(text_emb, z_curr)
+        use_cfg = abs(guidance_scale - 1.0) > 1e-4
+        cond_uncond = self.encode_cond(torch.zeros_like(text_emb), z_curr) if use_cfg else None
+
         gate_logits = self.predict_gate_logits(cond)
         gate = torch.sigmoid(gate_logits * gate_sharpness)
         # Snap ultra-confident gates cleanly to 0 or 1 to prevent tiny numeric creep on preserved dims
@@ -162,7 +167,12 @@ class CambiumFlowModel(nn.Module):
         dt = 1.0 / steps
         for step in range(steps):
             t_val = torch.full((bsz,), step * dt, device=text_emb.device, dtype=text_emb.dtype)
-            v = self.predict_velocity(x, t_val, cond)
+            v_cond = self.predict_velocity(x, t_val, cond)
+            if use_cfg and cond_uncond is not None:
+                v_uncond = self.predict_velocity(x, t_val, cond_uncond)
+                v = v_uncond + guidance_scale * (v_cond - v_uncond)
+            else:
+                v = v_cond
             x = x + dt * v
 
         z_mixed = (1.0 - gate_clean) * z_curr + gate_clean * x

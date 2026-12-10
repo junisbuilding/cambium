@@ -131,8 +131,9 @@ def encode_texts_offline(
 
 def build_archetype_index(
     device: torch.device,
+    model_name: str = DEFAULT_ENCODER,
 ) -> tuple[list[dict[str, Any]], np.ndarray]:
-    """Embed every phrase across the 50 archetypes so we can inspect MiniLM nearest neighbors."""
+    """Embed every phrase across the archetypes so we can inspect MiniLM nearest neighbors."""
     archetypes = build_all_archetypes()
     entries: list[dict[str, Any]] = []
     phrases: list[str] = []
@@ -148,7 +149,7 @@ def build_archetype_index(
                 }
             )
             phrases.append(phrase)
-    embs = encode_texts_offline(phrases, device=device)
+    embs = encode_texts_offline(phrases, device=device, model_name=model_name)
     return entries, embs
 
 
@@ -208,17 +209,19 @@ def evaluate_counterfactuals(
     model: CambiumFlowModel,
     z_start: np.ndarray,
     device: torch.device,
+    guidance_scale: float = 1.0,
+    noise_scale: float = 0.55,
 ) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
     z_curr_t = torch.from_numpy(z_start).float().unsqueeze(0).to(device)
     gen = torch.Generator(device=device).manual_seed(2026)
-    shared_noise = torch.randn(1, GENOME_DIM, generator=gen, device=device) * 0.55
+    shared_noise = torch.randn(1, GENOME_DIM, generator=gen, device=device) * noise_scale
 
     for pair in pairs:
         base_emb = torch.from_numpy(prompt_to_emb[pair["base"]]).float().unsqueeze(0).to(device)
         mod_emb = torch.from_numpy(prompt_to_emb[pair["modified"]]).float().unsqueeze(0).to(device)
-        z_base, _ = model.sample(base_emb, z_curr_t, noise=shared_noise, steps=12)
-        z_mod, _ = model.sample(mod_emb, z_curr_t, noise=shared_noise, steps=12)
+        z_base, _ = model.sample(base_emb, z_curr_t, noise=shared_noise, steps=12, guidance_scale=guidance_scale)
+        z_mod, _ = model.sample(mod_emb, z_curr_t, noise=shared_noise, steps=12, guidance_scale=guidance_scale)
         r_base = resolve_genome(z_base[0].cpu().numpy())
         r_mod = resolve_genome(z_mod[0].cpu().numpy())
 
@@ -276,6 +279,8 @@ def evaluate_unseen_nudges(
     anchors_by_id: dict[str, dict[str, Any]],
     model: CambiumFlowModel,
     device: torch.device,
+    guidance_scale: float = 1.0,
+    noise_scale: float = 0.55,
 ) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
     for i, item in enumerate(nudges):
@@ -283,8 +288,8 @@ def evaluate_unseen_nudges(
         z_curr_t = torch.from_numpy(z_curr_np).float().unsqueeze(0).to(device)
         emb_t = torch.from_numpy(prompt_to_emb[item["prompt"]]).float().unsqueeze(0).to(device)
         gen = torch.Generator(device=device).manual_seed(4000 + i)
-        noise = torch.randn(1, GENOME_DIM, generator=gen, device=device) * 0.55
-        z_out_t, gate_t = model.sample(emb_t, z_curr_t, noise=noise, steps=12)
+        noise = torch.randn(1, GENOME_DIM, generator=gen, device=device) * noise_scale
+        z_out_t, gate_t = model.sample(emb_t, z_curr_t, noise=noise, steps=12, guidance_scale=guidance_scale)
         z_out = z_out_t[0].cpu().numpy()
         gate = gate_t[0].cpu().numpy()
 
@@ -710,6 +715,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run Cambium out-of-distribution perceptual eval & render contact sheet.")
     parser.add_argument("--suite", type=Path, default=ml_dir / "eval" / "benchmark_suite.json")
     parser.add_argument("--checkpoint", type=Path, default=ml_dir / "checkpoints" / "cambium_flow.pt")
+    parser.add_argument("--encoder", type=str, default=DEFAULT_ENCODER)
+    parser.add_argument("--guidance-scale", type=float, default=1.0)
+    parser.add_argument("--noise-scale", type=float, default=0.55)
     parser.add_argument("--out-dir", type=Path, default=ml_dir / "eval")
     parser.add_argument("--tag", type=str, default="baseline")
     parser.add_argument("--no-png", action="store_true")
@@ -729,10 +737,10 @@ def main() -> None:
         all_texts.append(n["prompt"])
     unique_texts = list(dict.fromkeys(all_texts))
 
-    print(f"Encoding {len(unique_texts)} eval prompts + 50-archetype index offline on {device}...")
-    prompt_embs = encode_texts_offline(unique_texts, device=device)
+    print(f"Encoding {len(unique_texts)} eval prompts + archetype index with {args.encoder} on {device} (CFG={args.guidance_scale}, sigma={args.noise_scale})...")
+    prompt_embs = encode_texts_offline(unique_texts, device=device, model_name=args.encoder)
     prompt_to_emb = {t: prompt_embs[i] for i, t in enumerate(unique_texts)}
-    arch_entries, arch_embs = build_archetype_index(device=device)
+    arch_entries, arch_embs = build_archetype_index(device=device, model_name=args.encoder)
 
     # Load trained flow model
     ckpt = torch.load(args.checkpoint, map_location=device, weights_only=True)
@@ -766,8 +774,8 @@ def main() -> None:
         seeds_passed = 0
         for s in range(3):
             gen = torch.Generator(device=device).manual_seed(1000 + idx * 17 + s)
-            noise = torch.randn(1, GENOME_DIM, generator=gen, device=device) * 0.55
-            z_out_t, _ = model.sample(emb_t, z_start_t, noise=noise, steps=12)
+            noise = torch.randn(1, GENOME_DIM, generator=gen, device=device) * args.noise_scale
+            z_out_t, _ = model.sample(emb_t, z_start_t, noise=noise, steps=12, guidance_scale=args.guidance_scale)
             res = resolve_genome(z_out_t[0].cpu().numpy())
             t_res = []
             for tr in item["traits"]:
@@ -813,10 +821,12 @@ def main() -> None:
         prompt_cards.append((rec, seed0_res))
 
     cf_results = evaluate_counterfactuals(
-        suite["counterfactual_pairs"], prompt_to_emb, model, z_start, device
+        suite["counterfactual_pairs"], prompt_to_emb, model, z_start, device,
+        guidance_scale=args.guidance_scale, noise_scale=args.noise_scale,
     )
     nudge_results = evaluate_unseen_nudges(
-        suite["unseen_nudges"], prompt_to_emb, anchors_by_id, model, device
+        suite["unseen_nudges"], prompt_to_emb, anchors_by_id, model, device,
+        guidance_scale=args.guidance_scale, noise_scale=args.noise_scale,
     )
 
     prompts_passed = sum(1 for r in prompt_results if r["passed"])

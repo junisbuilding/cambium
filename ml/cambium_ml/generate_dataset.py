@@ -157,15 +157,15 @@ def generate_split(
     # 14% single-axis stateful nudges (exact untouched preservation)
     # 12% compound 2-3 axis stateful nudges (exact untouched preservation)
     #  5% explicit preservation-clause nudges ("keep X, nudge Y")
-    n_abs = int(n_samples * 0.18)
-    n_multi = int(n_samples * 0.09)
-    n_comp = int(n_samples * 0.09)
-    n_pol_inv = int(n_samples * 0.07)
-    n_color_comp = int(n_samples * 0.11)
+    n_abs = int(n_samples * 0.16)
+    n_multi = int(n_samples * 0.08)
+    n_comp = int(n_samples * 0.08)
+    n_pol_inv = int(n_samples * 0.08)
+    n_color_comp = int(n_samples * 0.16)
     n_voice_comp = int(n_samples * 0.06)
     n_blend = int(n_samples * 0.04)
-    n_nudge1 = int(n_samples * 0.17)
-    n_nudge_multi = int(n_samples * 0.14)
+    n_nudge1 = int(n_samples * 0.16)
+    n_nudge_multi = int(n_samples * 0.13)
     n_nudge_pres = n_samples - (
         n_abs + n_multi + n_comp + n_pol_inv + n_color_comp + n_voice_comp + n_blend + n_nudge1 + n_nudge_multi
     )
@@ -295,11 +295,16 @@ def generate_split(
             _make_record(prompt, z_curr, z_target, "compositional_polarity", all_ones, {"archetype": arch.id, "invert_to_dark": invert_to_dark})
         )
 
-    # 3c. Dedicated Color-Quality & Explicit-Hue Compositions (including pastel/neon x concepts/archetypes)
-    color_quality_ids = ("pastel", "pastel", "neon", "neon", "monochrome", "more_vivid", "quieter_muted", "warmer", "cooler")
+    # 3c. Dedicated Color-Quality & Explicit-Hue Compositions (full 9-hue wheel + pastel/neon/monochrome)
+    color_quality_ids = (
+        "pastel", "pastel", "neon", "neon", "monochrome", "monochrome",
+        "more_vivid", "quieter_muted", "warmer", "cooler",
+    )
     hue_op_ids = (
         "accent_vermilion",
+        "accent_orange_peach",
         "accent_gold",
+        "accent_olive",
         "accent_green",
         "accent_teal",
         "accent_cobalt",
@@ -307,7 +312,7 @@ def generate_split(
         "accent_coral",
     )
     for _ in range(n_color_comp):
-        if rng.random() < 0.45:
+        if rng.random() < 0.42:
             concept = multimodal_keys[int(rng.integers(0, len(multimodal_keys)))]
             chosen_id = MULTIMODAL_CONCEPTS[concept][int(rng.integers(0, len(MULTIMODAL_CONCEPTS[concept])))]
             arch = arch_by_id[chosen_id]
@@ -316,32 +321,39 @@ def generate_split(
             arch = archetypes[int(rng.integers(0, len(archetypes)))]
             base_phrase = arch.phrases[int(rng.integers(0, len(arch.phrases)))]
 
-        z_target = sample_archetype_vector(arch, rng, jitter_scale=0.55)
+        z_target = sample_archetype_vector(arch, rng, jitter_scale=0.50)
         r_mode = float(rng.random())
-        if r_mode < 0.35:
-            # Pure color quality modifier (heavy weight on pastel, monochrome, muted, vivid)
+        if r_mode < 0.34:
+            # Pure color quality modifier (strong weight on pastel, neon, monochrome)
             cq_op = NUDGE_BY_ID[color_quality_ids[int(rng.integers(0, len(color_quality_ids)))]]
-            z_target = cq_op.apply_fn(z_target, rng, 1.0)
+            z_target = cq_op.apply_fn(z_target, rng, 1.05)
             mod_text = cq_op.modifier_phrases[int(rng.integers(0, len(cq_op.modifier_phrases)))]
-            prompt = f"{mod_text} {base_phrase}" if rng.random() < 0.8 else f"{base_phrase}, {mod_text}"
-        elif r_mode < 0.72:
-            # Explicit prefix hue override (e.g. "warm amber ...", "mustard yellow ...", "glacier blue ...")
+            prompt = f"{mod_text} {base_phrase}" if rng.random() < 0.82 else f"{base_phrase}, {mod_text}"
+        elif r_mode < 0.68:
+            # Explicit prefix hue override (full 9-sector wheel)
             h_op = NUDGE_BY_ID[hue_op_ids[int(rng.integers(0, len(hue_op_ids)))]]
-            z_target = h_op.apply_fn(z_target, rng, 1.0)
+            z_target = h_op.apply_fn(z_target, rng, 1.05)
             h_mod = h_op.modifier_phrases[int(rng.integers(0, len(h_op.modifier_phrases)))]
-            prompt = f"{h_mod} {base_phrase}" if rng.random() < 0.78 else f"{base_phrase}, {h_mod}"
-        else:
+            prompt = f"{h_mod} {base_phrase}" if rng.random() < 0.80 else f"{base_phrase}, {h_mod}"
+        elif r_mode < 0.88:
             # Two-way pastel + explicit hue composition (apply hue first, then pastel preserving that hue!)
             h_op = NUDGE_BY_ID[hue_op_ids[int(rng.integers(0, len(hue_op_ids)))]]
-            z_target = h_op.apply_fn(z_target, rng, 1.0)
-            # Ensure bg_chroma >= 0.3 so _op_pastel preserves the newly chosen hue rather than picking a random one
-            z_target[KEY_TO_IDX["bg_chroma"]] = max(float(z_target[KEY_TO_IDX["bg_chroma"]]), 0.45)
+            z_target = h_op.apply_fn(z_target, rng, 1.05)
+            z_target[KEY_TO_IDX["bg_chroma"]] = max(float(z_target[KEY_TO_IDX["bg_chroma"]]), 0.48)
             z_target[KEY_TO_IDX["bg_hue_cos"]] = z_target[KEY_TO_IDX["accent_hue_cos"]]
             z_target[KEY_TO_IDX["bg_hue_sin"]] = z_target[KEY_TO_IDX["accent_hue_sin"]]
-            z_target = NUDGE_BY_ID["pastel"].apply_fn(z_target, rng, 1.0)
+            z_target = NUDGE_BY_ID["pastel"].apply_fn(z_target, rng, 1.05)
             p_mod = NUDGE_BY_ID["pastel"].modifier_phrases[int(rng.integers(0, len(NUDGE_BY_ID["pastel"].modifier_phrases)))]
-            h_mod = h_op.modifier_phrases[int(rng.integers(0, min(3, len(h_op.modifier_phrases))))]
-            prompt = f"{p_mod} {h_mod} {base_phrase}"
+            h_mod = h_op.modifier_phrases[int(rng.integers(0, min(4, len(h_op.modifier_phrases))))]
+            prompt = f"{p_mod} {h_mod} {base_phrase}" if rng.random() < 0.65 else f"{h_mod} {p_mod} {base_phrase}"
+        else:
+            # Two-way neon + explicit hue composition
+            h_op = NUDGE_BY_ID[hue_op_ids[int(rng.integers(0, len(hue_op_ids)))]]
+            z_target = h_op.apply_fn(z_target, rng, 1.05)
+            z_target = NUDGE_BY_ID["neon"].apply_fn(z_target, rng, 1.05)
+            n_mod = NUDGE_BY_ID["neon"].modifier_phrases[int(rng.integers(0, len(NUDGE_BY_ID["neon"].modifier_phrases)))]
+            h_mod = h_op.modifier_phrases[int(rng.integers(0, min(4, len(h_op.modifier_phrases))))]
+            prompt = f"{n_mod} {h_mod} {base_phrase}" if rng.random() < 0.65 else f"{h_mod} {n_mod} {base_phrase}"
 
         z_curr = _sample_random_valid_state(archetypes, rng)
         records.append(
@@ -590,8 +602,8 @@ def write_jsonl(path: Path, records: list[dict[str, Any]]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate Cambium Part-2 training and evaluation datasets.")
-    parser.add_argument("--train-size", type=int, default=36000)
-    parser.add_argument("--val-size", type=int, default=3000)
+    parser.add_argument("--train-size", type=int, default=48000)
+    parser.add_argument("--val-size", type=int, default=3600)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--out-dir", type=Path, default=Path(__file__).resolve().parents[1] / "data")
     args = parser.parse_args()

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import argparse
+import copy
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -55,9 +57,10 @@ class BinaryPacker:
     def write(self, bin_path: Path, manifest_path: Path, meta: dict[str, Any]) -> int:
         bin_path.parent.mkdir(parents=True, exist_ok=True)
         blob = b"".join(self.chunks)
+        content_hash = hashlib.sha256(blob).hexdigest()[:12]
         bin_path.write_bytes(blob)
         manifest = {
-            "meta": meta,
+            "meta": {**meta, "contentHash": content_hash},
             "byteLength": len(blob),
             "tensors": self.tensors,
         }
@@ -79,7 +82,7 @@ def dequant_check_minilm(model: AutoModel, tokenizer: AutoTokenizer) -> float:
     ref = mean_pool_and_normalize(model(**enc).last_hidden_state, enc["attention_mask"]).numpy()
 
     # Simulate exact per-row int8 quantization on embeddings + linear layers
-    q_model = AutoModel.from_pretrained(DEFAULT_ENCODER)
+    q_model = copy.deepcopy(model).cpu()
     q_model.eval()
     for name, p in q_model.named_parameters():
         if p.ndim == 2 and ("embeddings.word_embeddings" in name or "weight" in name):
@@ -93,8 +96,8 @@ def dequant_check_minilm(model: AutoModel, tokenizer: AutoTokenizer) -> float:
 
 
 def export_minilm(out_dir: Path, model_name: str = DEFAULT_ENCODER) -> tuple[AutoModel, AutoTokenizer, dict[str, Any]]:
-    tokenizer = AutoTokenizer.from_pretrained(model_name)
-    model = AutoModel.from_pretrained(model_name)
+    tokenizer = AutoTokenizer.from_pretrained(model_name, local_files_only=True)
+    model = AutoModel.from_pretrained(model_name, local_files_only=True)
     model.eval()
 
     cos_sim = dequant_check_minilm(model, tokenizer)
@@ -157,7 +160,11 @@ def export_minilm(out_dir: Path, model_name: str = DEFAULT_ENCODER) -> tuple[Aut
     return model, tokenizer, {"bytes": n_bytes, "cosineParity": cos_sim}
 
 
-def export_flow_head(ckpt_path: Path, out_dir: Path) -> tuple[CambiumFlowModel, int]:
+def export_flow_head(
+    ckpt_path: Path,
+    out_dir: Path,
+    guidance_scale: float = 1.0,
+) -> tuple[CambiumFlowModel, int]:
     ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=True)
     cfg = ckpt["config"]
     model = CambiumFlowModel(**cfg)
@@ -175,10 +182,11 @@ def export_flow_head(ckpt_path: Path, out_dir: Path) -> tuple[CambiumFlowModel, 
             **cfg,
             "defaultSteps": 12,
             "gateSharpness": 1.5,
+            "defaultGuidanceScale": guidance_scale,
             "valMetrics": ckpt.get("metrics", {}),
         },
     )
-    print(f"Exported CambiumFlowModel f32 pack: {n_bytes / (1024 * 1024):.2f} MB")
+    print(f"Exported CambiumFlowModel f32 pack: {n_bytes / (1024 * 1024):.2f} MB (guidance={guidance_scale})")
     return model, n_bytes
 
 
@@ -188,6 +196,7 @@ def export_parity_fixtures(
     tokenizer: AutoTokenizer,
     flow_model: CambiumFlowModel,
     out_dir: Path,
+    guidance_scale: float = 1.0,
 ) -> None:
     """Export deterministic golden inputs & outputs to test WGSL + JS inference parity in Part 4."""
     anchors = load_golden_anchors()
@@ -209,7 +218,7 @@ def export_parity_fixtures(
         z_curr = torch.from_numpy(z_curr_np).unsqueeze(0)
         gen = torch.Generator().manual_seed(2026 + idx)
         noise = torch.randn((1, GENOME_DIM), generator=gen)
-        z_out, gate = flow_model.sample(emb, z_curr, noise=noise, steps=12)
+        z_out, gate = flow_model.sample(emb, z_curr, noise=noise, steps=12, guidance_scale=guidance_scale)
         fixtures.append(
             {
                 "prompt": prompt,
@@ -217,6 +226,7 @@ def export_parity_fixtures(
                 "embedding_f32": [round(float(x), 6) for x in emb[0].tolist()],
                 "z_curr": [round(float(x), 6) for x in z_curr[0].tolist()],
                 "noise": [round(float(x), 6) for x in noise[0].tolist()],
+                "guidance_scale": guidance_scale,
                 "expected_gate": [round(float(x), 6) for x in gate[0].tolist()],
                 "expected_z_out": [round(float(x), 6) for x in z_out[0].tolist()],
             }
@@ -229,12 +239,14 @@ def export_parity_fixtures(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Export Cambium WebGPU binary weight packs.")
     parser.add_argument("--ckpt", type=Path, default=Path(__file__).resolve().parents[1] / "checkpoints" / "cambium_flow.pt")
+    parser.add_argument("--encoder", type=str, default=DEFAULT_ENCODER)
+    parser.add_argument("--guidance-scale", type=float, default=1.0)
     parser.add_argument("--out-dir", type=Path, default=Path(__file__).resolve().parents[2] / "web" / "public" / "models")
     args = parser.parse_args()
 
-    enc_model, tokenizer, _ = export_minilm(args.out_dir)
-    flow_model, _ = export_flow_head(args.ckpt, args.out_dir)
-    export_parity_fixtures(enc_model, tokenizer, flow_model, args.out_dir)
+    enc_model, tokenizer, _ = export_minilm(args.out_dir, model_name=args.encoder)
+    flow_model, _ = export_flow_head(args.ckpt, args.out_dir, guidance_scale=args.guidance_scale)
+    export_parity_fixtures(enc_model, tokenizer, flow_model, args.out_dir, guidance_scale=args.guidance_scale)
 
 
 if __name__ == "__main__":

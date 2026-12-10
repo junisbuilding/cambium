@@ -1,0 +1,2723 @@
+{
+  "tag": "joint_dev_w1_5",
+  "summary": {
+    "prompts_passed": 23,
+    "prompts_total": 28,
+    "traits_passed": 97,
+    "traits_total": 102,
+    "traits_pass_rate": 0.951,
+    "counterfactuals_passed": 7,
+    "counterfactuals_total": 8,
+    "nudges_passed": 7,
+    "nudges_total": 8,
+    "diagnosis_counts": {
+      "PASS": 23,
+      "RESOLVER_CEILING": 0,
+      "MINILM_HIJACK": 0,
+      "DATA_OR_FLOW": 5
+    },
+    "resolver_ceiling_count": 0,
+    "minilm_hijack_count": 0,
+    "data_or_flow_count": 5,
+    "by_category": {
+      "color_x_style": {
+        "passed": 6,
+        "total": 7
+      },
+      "evocative_collision": {
+        "passed": 5,
+        "total": 7
+      },
+      "type_x_structure": {
+        "passed": 6,
+        "total": 6
+      },
+      "polarity_inversion": {
+        "passed": 3,
+        "total": 4
+      },
+      "explicit_hue": {
+        "passed": 3,
+        "total": 4
+      }
+    }
+  },
+  "prompts": [
+    {
+      "id": "pastel-minimalist",
+      "category": "color_x_style",
+      "prompt": "pastel minimalist",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 6,
+      "traits_total": 6,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "pastel-chalk-studio",
+          "arch_name": "Chalk Pastel Studio",
+          "phrase": "gentle chalky pastel minimalism",
+          "is_dark": false,
+          "cosine": 0.774
+        },
+        {
+          "arch_id": "alabaster-museum",
+          "arch_name": "Alabaster Art Museum",
+          "phrase": "quiet architectural minimalism",
+          "is_dark": false,
+          "cosine": 0.529
+        },
+        {
+          "arch_id": "swiss-railway",
+          "arch_name": "Swiss Railway Timetable",
+          "phrase": "crisp Swiss minimalism",
+          "is_dark": false,
+          "cosine": 0.498
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.9176,
+        "bg_c": 0.0674,
+        "bg_h": 328.0,
+        "accent_l": 0.8334,
+        "accent_c": 0.0908,
+        "accent_h": 202.3,
+        "accent_text_l": 0.54,
+        "secondary_l": 0.54,
+        "secondary_c": 0.1039,
+        "secondary_h": 258.0,
+        "bg_hex": "#fdd5fb",
+        "surface1_hex": "#f6c8f4",
+        "accent_hex": "#7bdae2",
+        "accent_ink_hex": "#0d0a0d",
+        "ink_hex": "#120b11",
+        "ink_contrast": 14.88,
+        "accent_contrast": 3.71,
+        "accent_ink_contrast": 12.19,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "light ground",
+          "metric": "is_dark",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "is_dark=False (want False)"
+        },
+        {
+          "label": "soft pastel accent lightness (L>=0.68)",
+          "metric": "accent_l",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "accent_l=0.833 (want >=0.68)"
+        },
+        {
+          "label": "gentle pastel accent chroma (0.04-0.15)",
+          "metric": "accent_c",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "accent_c=0.091 (want >=0.04 & <=0.15)"
+        },
+        {
+          "label": "visible tinted ground (bg_c>=0.022)",
+          "metric": "bg_c",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "bg_c=0.067 (want >=0.022)"
+        },
+        {
+          "label": "minimalist spaciousness",
+          "metric": "density",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "density=0.838 (want >=0.55)"
+        },
+        {
+          "label": "low ornament",
+          "metric": "ornament_rules",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "ornament_rules=0.244 (want <=0.45)"
+        }
+      ]
+    },
+    {
+      "id": "pastel-lavender-diary",
+      "category": "color_x_style",
+      "prompt": "soft pastel lavender notebook",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 4,
+      "traits_total": 4,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "lavender-dream-journal",
+          "arch_name": "Twilight Lavender Journal",
+          "phrase": "dreamy twilight lavender diary",
+          "is_dark": false,
+          "cosine": 0.591
+        },
+        {
+          "arch_id": "pastel-chalk-studio",
+          "arch_name": "Chalk Pastel Studio",
+          "phrase": "soft pastel studio stationery",
+          "is_dark": false,
+          "cosine": 0.474
+        },
+        {
+          "arch_id": "vaporwave-mall-94",
+          "arch_name": "Vaporwave Mall 1994",
+          "phrase": "dreamy 90s VHS lavender and cyan",
+          "is_dark": false,
+          "cosine": 0.398
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.9501,
+        "bg_c": 0.0289,
+        "bg_h": 303.3,
+        "accent_l": 0.8491,
+        "accent_c": 0.0897,
+        "accent_h": 307.8,
+        "accent_text_l": 0.54,
+        "secondary_l": 0.54,
+        "secondary_c": 0.1007,
+        "secondary_h": 223.1,
+        "bg_hex": "#f2eaff",
+        "surface1_hex": "#eaddff",
+        "accent_hex": "#debefb",
+        "accent_ink_hex": "#0c0a0e",
+        "ink_hex": "#0f0b14",
+        "ink_contrast": 16.7,
+        "accent_contrast": 4.61,
+        "accent_ink_contrast": 12.07,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "light ground",
+          "metric": "is_dark",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "is_dark=False (want False)"
+        },
+        {
+          "label": "lavender/violet bg hue (265-335)",
+          "metric": "bg_h",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "bg_h=303.3\u00b0 (want 265-335\u00b0)"
+        },
+        {
+          "label": "soft pastel accent (L>=0.68)",
+          "metric": "accent_l",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "accent_l=0.849 (want >=0.68)"
+        },
+        {
+          "label": "rounded corners",
+          "metric": "radius",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "radius=0.796 (want >=0.45)"
+        }
+      ]
+    },
+    {
+      "id": "pastel-mint-cafe",
+      "category": "color_x_style",
+      "prompt": "pastel mint matcha bakery",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 4,
+      "traits_total": 4,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "pastel-chalk-studio",
+          "arch_name": "Chalk Pastel Studio",
+          "phrase": "airy blush and mint pastel design",
+          "is_dark": false,
+          "cosine": 0.492
+        },
+        {
+          "arch_id": "french-patisserie",
+          "arch_name": "Parisian Patisserie",
+          "phrase": "charming Parisian bakery menu",
+          "is_dark": false,
+          "cosine": 0.464
+        },
+        {
+          "arch_id": "matcha-kyoto-teahouse",
+          "arch_name": "Kyoto Matcha Teahouse",
+          "phrase": "Kyoto matcha tea house menu",
+          "is_dark": false,
+          "cosine": 0.409
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.9535,
+        "bg_c": 0.031,
+        "bg_h": 64.8,
+        "accent_l": 0.8356,
+        "accent_c": 0.0945,
+        "accent_h": 151.6,
+        "accent_text_l": 0.54,
+        "secondary_l": 0.54,
+        "secondary_c": 0.1111,
+        "secondary_h": 292.9,
+        "bg_hex": "#ffecdb",
+        "surface1_hex": "#ffdfc1",
+        "accent_hex": "#9bdbaa",
+        "accent_ink_hex": "#0e0a08",
+        "ink_hex": "#130c06",
+        "ink_contrast": 16.9,
+        "accent_contrast": 4.13,
+        "accent_ink_contrast": 12.3,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "light ground",
+          "metric": "is_dark",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "is_dark=False (want False)"
+        },
+        {
+          "label": "mint/sage hue (120-200)",
+          "metric": "accent_h",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "accent_h=151.6\u00b0 (want 120-200\u00b0)"
+        },
+        {
+          "label": "soft pastel accent (L>=0.68)",
+          "metric": "accent_l",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "accent_l=0.836 (want >=0.68)"
+        },
+        {
+          "label": "visible pastel tint",
+          "metric": "bg_c",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "bg_c=0.031 (want >=0.02)"
+        }
+      ]
+    },
+    {
+      "id": "neon-brutalist-poster",
+      "category": "color_x_style",
+      "prompt": "neon brutalist poster",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 4,
+      "traits_total": 4,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "brutalist-concrete",
+          "arch_name": "Brutalist Concrete Zine",
+          "phrase": "raw neo-brutalist web poster",
+          "is_dark": false,
+          "cosine": 0.66
+        },
+        {
+          "arch_id": "bauhaus-primary-school",
+          "arch_name": "Bauhaus Geometric",
+          "phrase": "Weimar red yellow blue modernist poster",
+          "is_dark": false,
+          "cosine": 0.502
+        },
+        {
+          "arch_id": "constructivist-poster",
+          "arch_name": "Constructivist Agitprop",
+          "phrase": "Soviet constructivist poster",
+          "is_dark": false,
+          "cosine": 0.458
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.7805,
+        "bg_c": 0.0029,
+        "bg_h": 247.5,
+        "accent_l": 0.4786,
+        "accent_c": 0.2029,
+        "accent_h": 260.7,
+        "accent_text_l": 0.4786,
+        "secondary_l": 0.4786,
+        "secondary_c": 0.1675,
+        "secondary_h": 35.2,
+        "bg_hex": "#b6b8b9",
+        "surface1_hex": "#bcbec0",
+        "accent_hex": "#0051cc",
+        "accent_ink_hex": "#f1f6fa",
+        "ink_hex": "#0d0d0e",
+        "ink_contrast": 9.72,
+        "accent_contrast": 3.44,
+        "accent_ink_contrast": 6.31,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "sharp corners",
+          "metric": "radius",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "radius=0.000 (want <=0.2)"
+        },
+        {
+          "label": "heavy display weight",
+          "metric": "display_weight",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "display_weight=0.940 (want >=0.65)"
+        },
+        {
+          "label": "bold borders",
+          "metric": "border_weight",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "border_weight=0.965 (want >=0.55)"
+        },
+        {
+          "label": "vivid neon accent (C>=0.16)",
+          "metric": "accent_c",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "accent_c=0.203 (want >=0.16)"
+        }
+      ]
+    },
+    {
+      "id": "monochrome-ink-broadsheet",
+      "category": "color_x_style",
+      "prompt": "monochrome black and white newspaper",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 4,
+      "traits_total": 4,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "raw-newspaper-broadsheet",
+          "arch_name": "Newspaper Broadsheet",
+          "phrase": "New York Times ink on grey newsprint",
+          "is_dark": false,
+          "cosine": 0.575
+        },
+        {
+          "arch_id": "monastic-stone",
+          "arch_name": "Monastic Stone",
+          "phrase": "restrained monochrome poetry page",
+          "is_dark": false,
+          "cosine": 0.509
+        },
+        {
+          "arch_id": "constructivist-poster",
+          "arch_name": "Constructivist Agitprop",
+          "phrase": "Rodchenko red black and newsprint",
+          "is_dark": false,
+          "cosine": 0.453
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.8003,
+        "bg_c": 0.0012,
+        "bg_h": 86.3,
+        "accent_l": 0.46,
+        "accent_c": 0.035,
+        "accent_h": 245.0,
+        "accent_text_l": 0.46,
+        "secondary_l": 0.46,
+        "secondary_c": 0.0273,
+        "secondary_h": 298.4,
+        "bg_hex": "#bebebd",
+        "surface1_hex": "#bebdbd",
+        "accent_hex": "#485a6b",
+        "accent_ink_hex": "#f7f5ef",
+        "ink_hex": "#0d0d0d",
+        "ink_contrast": 10.4,
+        "accent_contrast": 3.8,
+        "accent_ink_contrast": 6.5,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "light newsprint ground",
+          "metric": "is_dark",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "is_dark=False (want False)"
+        },
+        {
+          "label": "near-achromatic bg (bg_c<=0.02)",
+          "metric": "bg_c",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "bg_c=0.001 (want <=0.02)"
+        },
+        {
+          "label": "muted monochrome accent (accent_c<=0.09)",
+          "metric": "accent_c",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "accent_c=0.035 (want <=0.09)"
+        },
+        {
+          "label": "serif editorial voice",
+          "metric": "serif_active",
+          "expected_eq": true,
+          "passed": true,
+          "detail": "serif_active=True (want True)"
+        }
+      ]
+    },
+    {
+      "id": "sepia-archival-ledger",
+      "category": "color_x_style",
+      "prompt": "warm sepia archival museum ledger",
+      "passed": false,
+      "diagnosis": "DATA_OR_FLOW",
+      "traits_passed": 3,
+      "traits_total": 4,
+      "seeds_passed": 0,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "haute-editorial",
+          "arch_name": "Haute Editorial",
+          "phrase": "refined museum monograph",
+          "is_dark": false,
+          "cosine": 0.552
+        },
+        {
+          "arch_id": "alabaster-museum",
+          "arch_name": "Alabaster Art Museum",
+          "phrase": "museum monograph with huge whitespace",
+          "is_dark": false,
+          "cosine": 0.5
+        },
+        {
+          "arch_id": "cambium-botanical",
+          "arch_name": "Cambium Botanical",
+          "phrase": "handmade herbarium journal",
+          "is_dark": false,
+          "cosine": 0.445
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.8855,
+        "bg_c": 0.0144,
+        "bg_h": 66.4,
+        "accent_l": 0.4549,
+        "accent_c": 0.1157,
+        "accent_h": 12.5,
+        "accent_text_l": 0.4549,
+        "secondary_l": 0.4549,
+        "secondary_c": 0.0902,
+        "secondary_h": 322.8,
+        "bg_hex": "#e0d8d0",
+        "surface1_hex": "#d7cdc4",
+        "accent_hex": "#8b3645",
+        "accent_ink_hex": "#f9f4f0",
+        "ink_hex": "#100d0a",
+        "ink_contrast": 13.74,
+        "accent_contrast": 5.49,
+        "accent_ink_contrast": 7.1,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "light aged paper",
+          "metric": "is_dark",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "is_dark=False (want False)"
+        },
+        {
+          "label": "warm paper hue (45-105)",
+          "metric": "bg_h",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "bg_h=66.4\u00b0 (want 45-105\u00b0)"
+        },
+        {
+          "label": "tactile grain",
+          "metric": "surface_grain",
+          "expected_eq": null,
+          "passed": false,
+          "detail": "surface_grain=0.247 (want >=0.35)"
+        },
+        {
+          "label": "serif voice",
+          "metric": "serif_active",
+          "expected_eq": true,
+          "passed": true,
+          "detail": "serif_active=True (want True)"
+        }
+      ]
+    },
+    {
+      "id": "jewel-dark-editorial",
+      "category": "color_x_style",
+      "prompt": "deep emerald velvet luxury editorial",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 4,
+      "traits_total": 4,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "emerald-art-nouveau",
+          "arch_name": "Emerald Art Nouveau",
+          "phrase": "deep forest green velvet and gilded serif",
+          "is_dark": true,
+          "cosine": 0.593
+        },
+        {
+          "arch_id": "haute-editorial",
+          "arch_name": "Haute Editorial",
+          "phrase": "quiet luxury editorial layout",
+          "is_dark": false,
+          "cosine": 0.564
+        },
+        {
+          "arch_id": "pacific-northwest-pine",
+          "arch_name": "Rainy Pacific Northwest",
+          "phrase": "cool misty evergreen editorial",
+          "is_dark": true,
+          "cosine": 0.436
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.23,
+        "bg_c": 0.0428,
+        "bg_h": 156.7,
+        "accent_l": 0.7737,
+        "accent_c": 0.1584,
+        "accent_h": 85.9,
+        "accent_text_l": 0.7737,
+        "secondary_l": 0.7737,
+        "secondary_c": 0.1332,
+        "secondary_h": 28.4,
+        "bg_hex": "#092315",
+        "surface1_hex": "#123120",
+        "accent_hex": "#e2ac00",
+        "accent_ink_hex": "#090c0a",
+        "ink_hex": "#e2efe6",
+        "ink_contrast": 14.07,
+        "accent_contrast": 8.07,
+        "accent_ink_contrast": 9.51,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "dark ground",
+          "metric": "is_dark",
+          "expected_eq": true,
+          "passed": true,
+          "detail": "is_dark=True (want True)"
+        },
+        {
+          "label": "serif voice",
+          "metric": "serif_active",
+          "expected_eq": true,
+          "passed": true,
+          "detail": "serif_active=True (want True)"
+        },
+        {
+          "label": "emerald/green ground or accent",
+          "metric": "bg_h",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "bg_h=156.7\u00b0 (want 125-195\u00b0)"
+        },
+        {
+          "label": "spacious editorial feel",
+          "metric": "density",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "density=0.739 (want >=0.45)"
+        }
+      ]
+    },
+    {
+      "id": "rainy-lisbon-tram",
+      "category": "evocative_collision",
+      "prompt": "rainy Lisbon tram ticket",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 3,
+      "traits_total": 3,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "overcast-european-print",
+          "arch_name": "Overcast European Print",
+          "phrase": "rainy afternoon European streetcar stub",
+          "is_dark": false,
+          "cosine": 0.564
+        },
+        {
+          "arch_id": "swiss-railway",
+          "arch_name": "Swiss Railway Timetable",
+          "phrase": "rigid clean European transit schedule",
+          "is_dark": false,
+          "cosine": 0.344
+        },
+        {
+          "arch_id": "rainy-shibuya-2am",
+          "arch_name": "2am Rainy Shibuya",
+          "phrase": "wet neon Tokyo alley at midnight",
+          "is_dark": true,
+          "cosine": 0.343
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.8413,
+        "bg_c": 0.0226,
+        "bg_h": 86.1,
+        "accent_l": 0.5058,
+        "accent_c": 0.1038,
+        "accent_h": 232.4,
+        "accent_text_l": 0.5058,
+        "secondary_l": 0.5058,
+        "secondary_c": 0.1067,
+        "secondary_h": 103.5,
+        "bg_hex": "#d1cabb",
+        "surface1_hex": "#c8c0ae",
+        "accent_hex": "#006e96",
+        "accent_ink_hex": "#f7f5ef",
+        "ink_hex": "#100d07",
+        "ink_contrast": 11.93,
+        "accent_contrast": 3.52,
+        "accent_ink_contrast": 5.25,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "light paper ticket (not cyberpunk dark)",
+          "metric": "is_dark",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "is_dark=False (want False)"
+        },
+        {
+          "label": "tactile print grain",
+          "metric": "surface_grain",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "surface_grain=0.839 (want >=0.25)"
+        },
+        {
+          "label": "not neon violet ground",
+          "metric": "bg_h",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "bg_h=86.1\u00b0 (want 20-250\u00b0)"
+        }
+      ]
+    },
+    {
+      "id": "amber-submarine-sonar",
+      "category": "evocative_collision",
+      "prompt": "glowing amber submarine sonar",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 4,
+      "traits_total": 4,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "deep-ocean-biolum",
+          "arch_name": "Abyssal Bioluminescence",
+          "phrase": "submerged sonar blue-green interface",
+          "is_dark": true,
+          "cosine": 0.606
+        },
+        {
+          "arch_id": "cybernetic-hud-telemetry",
+          "arch_name": "Orbital HUD Telemetry",
+          "phrase": "cassette futurism amber terminal",
+          "is_dark": true,
+          "cosine": 0.427
+        },
+        {
+          "arch_id": "industrial-warning-depot",
+          "arch_name": "Industrial Caution Depot",
+          "phrase": "bold safety amber dark workshop",
+          "is_dark": true,
+          "cosine": 0.399
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.185,
+        "bg_c": 0.0348,
+        "bg_h": 222.3,
+        "accent_l": 0.7807,
+        "accent_c": 0.1607,
+        "accent_h": 96.2,
+        "accent_text_l": 0.7807,
+        "secondary_l": 0.7807,
+        "secondary_c": 0.183,
+        "secondary_h": 149.3,
+        "bg_hex": "#00161e",
+        "surface1_hex": "#00242e",
+        "accent_hex": "#d6b600",
+        "accent_ink_hex": "#080c0e",
+        "ink_hex": "#dfeef4",
+        "ink_contrast": 15.63,
+        "accent_contrast": 9.31,
+        "accent_ink_contrast": 9.87,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "dark HUD ground",
+          "metric": "is_dark",
+          "expected_eq": true,
+          "passed": true,
+          "detail": "is_dark=True (want True)"
+        },
+        {
+          "label": "amber/gold accent (40-100)",
+          "metric": "accent_h",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "accent_h=96.2\u00b0 (want 40-100\u00b0)"
+        },
+        {
+          "label": "sans/mono technical voice",
+          "metric": "serif_active",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "serif_active=False (want False)"
+        },
+        {
+          "label": "monospace presence",
+          "metric": "type_mono",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "type_mono=0.492 (want >=0.35)"
+        }
+      ]
+    },
+    {
+      "id": "midnight-tokyo-jazz",
+      "category": "evocative_collision",
+      "prompt": "midnight Tokyo jazz bar",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 3,
+      "traits_total": 3,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "velvet-jazz-lounge",
+          "arch_name": "Velvet Jazz Lounge",
+          "phrase": "smoky velvet jazz lounge at midnight",
+          "is_dark": true,
+          "cosine": 0.672
+        },
+        {
+          "arch_id": "rainy-shibuya-2am",
+          "arch_name": "2am Rainy Shibuya",
+          "phrase": "wet neon Tokyo alley at midnight",
+          "is_dark": true,
+          "cosine": 0.522
+        },
+        {
+          "arch_id": "art-deco-cinema",
+          "arch_name": "Art Deco Cinema",
+          "phrase": "glamorous geometric jazz age theater",
+          "is_dark": true,
+          "cosine": 0.462
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.2061,
+        "bg_c": 0.0347,
+        "bg_h": 348.7,
+        "accent_l": 0.773,
+        "accent_c": 0.1592,
+        "accent_h": 82.3,
+        "accent_text_l": 0.773,
+        "secondary_l": 0.773,
+        "secondary_c": 0.1354,
+        "secondary_h": 14.2,
+        "bg_hex": "#23111a",
+        "surface1_hex": "#331c27",
+        "accent_hex": "#e7a900",
+        "accent_ink_hex": "#0e0a0c",
+        "ink_hex": "#f5e7ed",
+        "ink_contrast": 15.03,
+        "accent_contrast": 8.67,
+        "accent_ink_contrast": 9.46,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "dark ground",
+          "metric": "is_dark",
+          "expected_eq": true,
+          "passed": true,
+          "detail": "is_dark=True (want True)"
+        },
+        {
+          "label": "warm or amber accent (10-95)",
+          "metric": "accent_h",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "accent_h=82.3\u00b0 (want 10-95\u00b0)"
+        },
+        {
+          "label": "calm slow tempo",
+          "metric": "motion_tempo",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "motion_tempo=0.213 (want <=0.65)"
+        }
+      ]
+    },
+    {
+      "id": "dim-lit-speakeasy",
+      "category": "evocative_collision",
+      "prompt": "dim-lit speakeasy aesthetic",
+      "passed": false,
+      "diagnosis": "DATA_OR_FLOW",
+      "traits_passed": 2,
+      "traits_total": 3,
+      "seeds_passed": 0,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "candlelit-library",
+          "arch_name": "Candlelit Library",
+          "phrase": "dim-lit mahogany reading parlor",
+          "is_dark": true,
+          "cosine": 0.569
+        },
+        {
+          "arch_id": "velvet-jazz-lounge",
+          "arch_name": "Velvet Jazz Lounge",
+          "phrase": "dim-lit vintage cocktail lounge",
+          "is_dark": true,
+          "cosine": 0.512
+        },
+        {
+          "arch_id": "midnight-plum-synth",
+          "arch_name": "Midnight Plum Studio",
+          "phrase": "refined dark slate with soft neon accent",
+          "is_dark": true,
+          "cosine": 0.369
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.1987,
+        "bg_c": 0.0197,
+        "bg_h": 82.0,
+        "accent_l": 0.762,
+        "accent_c": 0.1493,
+        "accent_h": 148.0,
+        "accent_text_l": 0.762,
+        "secondary_l": 0.762,
+        "secondary_c": 0.1164,
+        "secondary_h": 39.6,
+        "bg_hex": "#1a150b",
+        "surface1_hex": "#282216",
+        "accent_hex": "#67cb7a",
+        "accent_ink_hex": "#0d0b08",
+        "ink_hex": "#efebe3",
+        "ink_contrast": 15.23,
+        "accent_contrast": 9.01,
+        "accent_ink_contrast": 9.76,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "dark ground",
+          "metric": "is_dark",
+          "expected_eq": true,
+          "passed": true,
+          "detail": "is_dark=True (want True)"
+        },
+        {
+          "label": "serif vintage voice",
+          "metric": "serif_active",
+          "expected_eq": true,
+          "passed": true,
+          "detail": "serif_active=True (want True)"
+        },
+        {
+          "label": "warm accent (15-95)",
+          "metric": "accent_h",
+          "expected_eq": null,
+          "passed": false,
+          "detail": "accent_h=148.0\u00b0 (want 15-95\u00b0)"
+        }
+      ]
+    },
+    {
+      "id": "copenhagen-bakery",
+      "category": "evocative_collision",
+      "prompt": "quiet Copenhagen bakery menu",
+      "passed": false,
+      "diagnosis": "DATA_OR_FLOW",
+      "traits_passed": 2,
+      "traits_total": 3,
+      "seeds_passed": 2,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "french-patisserie",
+          "arch_name": "Parisian Patisserie",
+          "phrase": "charming Parisian bakery menu",
+          "is_dark": false,
+          "cosine": 0.683
+        },
+        {
+          "arch_id": "nordic-birch-cabin",
+          "arch_name": "Nordic Birch Cabin",
+          "phrase": "quiet Stockholm coffee shop",
+          "is_dark": false,
+          "cosine": 0.463
+        },
+        {
+          "arch_id": "espresso-chalkboard",
+          "arch_name": "Espresso Roastery",
+          "phrase": "warm charcoal cafe menu with caramel ink",
+          "is_dark": true,
+          "cosine": 0.405
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.9417,
+        "bg_c": 0.0211,
+        "bg_h": 48.9,
+        "accent_l": 0.7232,
+        "accent_c": 0.0789,
+        "accent_h": 23.2,
+        "accent_text_l": 0.54,
+        "secondary_l": 0.54,
+        "secondary_c": 0.0716,
+        "secondary_h": 154.3,
+        "bg_hex": "#f8e8e0",
+        "surface1_hex": "#f0ddd3",
+        "accent_hex": "#d3928e",
+        "accent_ink_hex": "#0e0a08",
+        "ink_hex": "#120c09",
+        "ink_contrast": 16.3,
+        "accent_contrast": 4.44,
+        "accent_ink_contrast": 7.77,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "light ground",
+          "metric": "is_dark",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "is_dark=False (want False)"
+        },
+        {
+          "label": "warm neutral ground (50-110)",
+          "metric": "bg_h",
+          "expected_eq": null,
+          "passed": false,
+          "detail": "bg_h=48.9\u00b0 (want 50-110\u00b0)"
+        },
+        {
+          "label": "spacious density",
+          "metric": "density",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "density=0.821 (want >=0.55)"
+        }
+      ]
+    },
+    {
+      "id": "amalfi-coast-postcard",
+      "category": "evocative_collision",
+      "prompt": "sunny Amalfi coast postcard",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 3,
+      "traits_total": 3,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "mediterranean-citrus-sun",
+          "arch_name": "Mediterranean Citrus Sun",
+          "phrase": "cheerful sunlit southern coast postcard",
+          "is_dark": false,
+          "cosine": 0.74
+        },
+        {
+          "arch_id": "sun-bleached-surf-zine",
+          "arch_name": "Sun-Bleached Surf Zine",
+          "phrase": "sunny retro coastal typography",
+          "is_dark": false,
+          "cosine": 0.493
+        },
+        {
+          "arch_id": "mac-system-7",
+          "arch_name": "1990s Classic Desktop",
+          "phrase": "vintage HyperCard stack",
+          "is_dark": false,
+          "cosine": 0.433
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.9459,
+        "bg_c": 0.024,
+        "bg_h": 84.5,
+        "accent_l": 0.4995,
+        "accent_c": 0.1306,
+        "accent_h": 246.7,
+        "accent_text_l": 0.4995,
+        "secondary_l": 0.4995,
+        "secondary_c": 0.1022,
+        "secondary_h": 87.9,
+        "bg_hex": "#f5ecdc",
+        "surface1_hex": "#ebe2ce",
+        "accent_hex": "#0067a8",
+        "accent_ink_hex": "#f8f5ef",
+        "ink_hex": "#100d07",
+        "ink_contrast": 16.57,
+        "accent_contrast": 5.11,
+        "accent_ink_contrast": 5.48,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "bright light ground",
+          "metric": "is_dark",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "is_dark=False (want False)"
+        },
+        {
+          "label": "vivid coastal accent (C>=0.11)",
+          "metric": "accent_c",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "accent_c=0.131 (want >=0.11)"
+        },
+        {
+          "label": "citrus/azure/coral hue",
+          "metric": "accent_h",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "accent_h=246.7\u00b0 (want 20-115\u00b0 or 195-270\u00b0)"
+        }
+      ]
+    },
+    {
+      "id": "scottish-lighthouse-log",
+      "category": "evocative_collision",
+      "prompt": "foggy Scottish lighthouse logbook",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 3,
+      "traits_total": 3,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "pacific-northwest-pine",
+          "arch_name": "Rainy Pacific Northwest",
+          "phrase": "foggy Seattle misty slate and cedar",
+          "is_dark": true,
+          "cosine": 0.434
+        },
+        {
+          "arch_id": "candlelit-library",
+          "arch_name": "Candlelit Library",
+          "phrase": "Candlelit Library",
+          "is_dark": true,
+          "cosine": 0.375
+        },
+        {
+          "arch_id": "nordic-glacier-daylight",
+          "arch_name": "Nordic Glacier Daylight",
+          "phrase": "crisp Nordic winter morning light",
+          "is_dark": false,
+          "cosine": 0.372
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.8786,
+        "bg_c": 0.0379,
+        "bg_h": 194.3,
+        "accent_l": 0.4995,
+        "accent_c": 0.0851,
+        "accent_h": 197.1,
+        "accent_text_l": 0.4995,
+        "secondary_l": 0.4995,
+        "secondary_c": 0.1326,
+        "secondary_h": 131.7,
+        "bg_hex": "#bbdfde",
+        "surface1_hex": "#add6d5",
+        "accent_hex": "#007274",
+        "accent_ink_hex": "#eff7f7",
+        "ink_hex": "#041010",
+        "ink_contrast": 13.62,
+        "accent_contrast": 4.06,
+        "accent_ink_contrast": 5.3,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "restrained chroma (accent_c<=0.15)",
+          "metric": "accent_c",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "accent_c=0.085 (want <=0.15)"
+        },
+        {
+          "label": "tactile grain",
+          "metric": "surface_grain",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "surface_grain=0.425 (want >=0.3)"
+        },
+        {
+          "label": "calm tempo",
+          "metric": "motion_tempo",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "motion_tempo=0.256 (want <=0.6)"
+        }
+      ]
+    },
+    {
+      "id": "swiss-mono-grid",
+      "category": "type_x_structure",
+      "prompt": "clean Swiss monospace grid",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 4,
+      "traits_total": 4,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "swiss-railway",
+          "arch_name": "Swiss Railway Timetable",
+          "phrase": "crisp Swiss minimalism",
+          "is_dark": false,
+          "cosine": 0.468
+        },
+        {
+          "arch_id": "nocturnal-terminal",
+          "arch_name": "Nocturnal Terminal",
+          "phrase": "sharp dark monospace workstation",
+          "is_dark": true,
+          "cosine": 0.367
+        },
+        {
+          "arch_id": "nordic-birch-cabin",
+          "arch_name": "Nordic Birch Cabin",
+          "phrase": "clean warm minimalist Nordic home",
+          "is_dark": false,
+          "cosine": 0.356
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.985,
+        "bg_c": 0.0034,
+        "bg_h": 223.7,
+        "accent_l": 0.4963,
+        "accent_c": 0.2026,
+        "accent_h": 27.3,
+        "accent_text_l": 0.4963,
+        "secondary_l": 0.4963,
+        "secondary_c": 0.1648,
+        "secondary_h": 37.4,
+        "bg_hex": "#f8fbfc",
+        "surface1_hex": "#edf0f1",
+        "accent_hex": "#ba0010",
+        "accent_ink_hex": "#f0f6f9",
+        "ink_hex": "#0c0d0e",
+        "ink_contrast": 18.6,
+        "accent_contrast": 6.49,
+        "accent_ink_contrast": 6.22,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "light ground",
+          "metric": "is_dark",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "is_dark=False (want False)"
+        },
+        {
+          "label": "sans/mono voice",
+          "metric": "serif_active",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "serif_active=False (want False)"
+        },
+        {
+          "label": "high monospace axis",
+          "metric": "type_mono",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "type_mono=0.924 (want >=0.55)"
+        },
+        {
+          "label": "sharp geometry",
+          "metric": "radius",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "radius=0.000 (want <=0.25)"
+        }
+      ]
+    },
+    {
+      "id": "rounded-storybook-serif",
+      "category": "type_x_structure",
+      "prompt": "warm rounded illustrated storybook serif",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 4,
+      "traits_total": 4,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "miyazaki-morning",
+          "arch_name": "Miyazaki Morning",
+          "phrase": "cheerful rounded illustrated book",
+          "is_dark": false,
+          "cosine": 0.661
+        },
+        {
+          "arch_id": "autumn-orchard",
+          "arch_name": "Autumn Cider Orchard",
+          "phrase": "rust orange and warm cream storybook",
+          "is_dark": false,
+          "cosine": 0.487
+        },
+        {
+          "arch_id": "bauhaus-primary-school",
+          "arch_name": "Bauhaus Geometric",
+          "phrase": "bold geometric shapes on warm paper",
+          "is_dark": false,
+          "cosine": 0.442
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.8976,
+        "bg_c": 0.0345,
+        "bg_h": 82.6,
+        "accent_l": 0.4945,
+        "accent_c": 0.161,
+        "accent_h": 38.3,
+        "accent_text_l": 0.4945,
+        "secondary_l": 0.4945,
+        "secondary_c": 0.1589,
+        "secondary_h": 143.9,
+        "bg_hex": "#e9dcc4",
+        "surface1_hex": "#e0d1b6",
+        "accent_hex": "#a93400",
+        "accent_ink_hex": "#f8f5ef",
+        "ink_hex": "#110d05",
+        "ink_contrast": 14.29,
+        "accent_contrast": 4.87,
+        "accent_ink_contrast": 6.07,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "light warm ground",
+          "metric": "is_dark",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "is_dark=False (want False)"
+        },
+        {
+          "label": "serif voice",
+          "metric": "serif_active",
+          "expected_eq": true,
+          "passed": true,
+          "detail": "serif_active=True (want True)"
+        },
+        {
+          "label": "soft organic type",
+          "metric": "type_organic",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "type_organic=0.910 (want >=0.5)"
+        },
+        {
+          "label": "generous radius",
+          "metric": "radius",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "radius=0.951 (want >=0.5)"
+        }
+      ]
+    },
+    {
+      "id": "hairline-vogue-monograph",
+      "category": "type_x_structure",
+      "prompt": "delicate hairline Vogue fashion monograph",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 4,
+      "traits_total": 4,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "haute-editorial",
+          "arch_name": "Haute Editorial",
+          "phrase": "Vogue minimalist serif typography",
+          "is_dark": false,
+          "cosine": 0.618
+        },
+        {
+          "arch_id": "candlelit-library",
+          "arch_name": "Candlelit Library",
+          "phrase": "dark academia leather-bound book",
+          "is_dark": true,
+          "cosine": 0.405
+        },
+        {
+          "arch_id": "academic-latex-monograph",
+          "arch_name": "Academic Monograph",
+          "phrase": "classic university press monograph",
+          "is_dark": false,
+          "cosine": 0.398
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.9653,
+        "bg_c": 0.0064,
+        "bg_h": 69.0,
+        "accent_l": 0.4489,
+        "accent_c": 0.1201,
+        "accent_h": 16.6,
+        "accent_text_l": 0.4489,
+        "secondary_l": 0.4489,
+        "secondary_c": 0.0937,
+        "secondary_h": 333.1,
+        "bg_hex": "#f6f3ef",
+        "surface1_hex": "#ece8e4",
+        "accent_hex": "#8b333d",
+        "accent_ink_hex": "#f9f4ef",
+        "ink_hex": "#0e0d0c",
+        "ink_contrast": 17.55,
+        "accent_contrast": 7.2,
+        "accent_ink_contrast": 7.3,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "light ivory ground",
+          "metric": "is_dark",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "is_dark=False (want False)"
+        },
+        {
+          "label": "serif voice",
+          "metric": "serif_active",
+          "expected_eq": true,
+          "passed": true,
+          "detail": "serif_active=True (want True)"
+        },
+        {
+          "label": "light/hairline display weight",
+          "metric": "display_weight",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "display_weight=0.000 (want <=0.45)"
+        },
+        {
+          "label": "spacious layout",
+          "metric": "density",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "density=0.922 (want >=0.55)"
+        }
+      ]
+    },
+    {
+      "id": "heavy-industrial-zine",
+      "category": "type_x_structure",
+      "prompt": "heavy brutalist industrial poster",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 3,
+      "traits_total": 3,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "brutalist-concrete",
+          "arch_name": "Brutalist Concrete Zine",
+          "phrase": "industrial architectural brutalism",
+          "is_dark": false,
+          "cosine": 0.649
+        },
+        {
+          "arch_id": "constructivist-poster",
+          "arch_name": "Constructivist Agitprop",
+          "phrase": "sharp angular heavy display poster",
+          "is_dark": false,
+          "cosine": 0.537
+        },
+        {
+          "arch_id": "risograph-zine",
+          "arch_name": "Risograph Indie Poster",
+          "phrase": "textured vibrant printmaking poster",
+          "is_dark": false,
+          "cosine": 0.452
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.8146,
+        "bg_c": 0.0043,
+        "bg_h": 245.4,
+        "accent_l": 0.4844,
+        "accent_c": 0.218,
+        "accent_h": 261.6,
+        "accent_text_l": 0.4844,
+        "secondary_l": 0.4844,
+        "secondary_c": 0.1859,
+        "secondary_h": 28.7,
+        "bg_hex": "#c0c3c5",
+        "surface1_hex": "#bbbec1",
+        "accent_hex": "#004fd7",
+        "accent_ink_hex": "#f1f6fa",
+        "ink_hex": "#0c0d0e",
+        "ink_contrast": 10.92,
+        "accent_contrast": 3.81,
+        "accent_ink_contrast": 6.22,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "heavy display weight",
+          "metric": "display_weight",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "display_weight=1.000 (want >=0.65)"
+        },
+        {
+          "label": "sharp corners",
+          "metric": "radius",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "radius=0.000 (want <=0.2)"
+        },
+        {
+          "label": "bold borders",
+          "metric": "border_weight",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "border_weight=1.000 (want >=0.55)"
+        }
+      ]
+    },
+    {
+      "id": "playful-kids-museum",
+      "category": "type_x_structure",
+      "prompt": "cheerful playful children's science museum",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 4,
+      "traits_total": 4,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "candy-pop-arcade",
+          "arch_name": "Candy Pop Toy",
+          "phrase": "playful candy pop toy interface",
+          "is_dark": false,
+          "cosine": 0.459
+        },
+        {
+          "arch_id": "miyazaki-morning",
+          "arch_name": "Miyazaki Morning",
+          "phrase": "cheerful rounded illustrated book",
+          "is_dark": false,
+          "cosine": 0.421
+        },
+        {
+          "arch_id": "solarpunk-greenhouse",
+          "arch_name": "Solarpunk Conservatory",
+          "phrase": "bright hopeful botanical technology",
+          "is_dark": false,
+          "cosine": 0.374
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.9262,
+        "bg_c": 0.0243,
+        "bg_h": 94.4,
+        "accent_l": 0.5024,
+        "accent_c": 0.2009,
+        "accent_h": 13.5,
+        "accent_text_l": 0.5024,
+        "secondary_l": 0.5024,
+        "secondary_c": 0.161,
+        "secondary_h": 144.4,
+        "bg_hex": "#ece7d5",
+        "surface1_hex": "#e2dcc8",
+        "accent_hex": "#ba0041",
+        "accent_ink_hex": "#f7f5ef",
+        "ink_hex": "#0f0d07",
+        "ink_contrast": 15.63,
+        "accent_contrast": 5.34,
+        "accent_ink_contrast": 6.08,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "light cheerful ground",
+          "metric": "is_dark",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "is_dark=False (want False)"
+        },
+        {
+          "label": "rounded corners",
+          "metric": "radius",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "radius=0.941 (want >=0.5)"
+        },
+        {
+          "label": "vivid playful accent (C>=0.12)",
+          "metric": "accent_c",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "accent_c=0.201 (want >=0.12)"
+        },
+        {
+          "label": "bouncy motion",
+          "metric": "motion_bounce",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "motion_bounce=0.982 (want >=0.45)"
+        }
+      ]
+    },
+    {
+      "id": "retro-phosphor-crt",
+      "category": "type_x_structure",
+      "prompt": "retro green phosphor CRT console",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 4,
+      "traits_total": 4,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "nocturnal-terminal",
+          "arch_name": "Nocturnal Terminal",
+          "phrase": "phosphor green obsidian terminal",
+          "is_dark": true,
+          "cosine": 0.633
+        },
+        {
+          "arch_id": "cybernetic-hud-telemetry",
+          "arch_name": "Orbital HUD Telemetry",
+          "phrase": "warm orange-amber CRT spaceship monitor",
+          "is_dark": true,
+          "cosine": 0.339
+        },
+        {
+          "arch_id": "acid-techno-flyer",
+          "arch_name": "Berlin Acid Techno",
+          "phrase": "acid lime green on pitch black",
+          "is_dark": true,
+          "cosine": 0.325
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.1893,
+        "bg_c": 0.014,
+        "bg_h": 174.6,
+        "accent_l": 0.7767,
+        "accent_c": 0.2236,
+        "accent_h": 146.1,
+        "accent_text_l": 0.7767,
+        "secondary_l": 0.7767,
+        "secondary_c": 0.1599,
+        "secondary_h": 60.0,
+        "bg_hex": "#0d1613",
+        "surface1_hex": "#182320",
+        "accent_hex": "#2bda53",
+        "accent_ink_hex": "#080c0b",
+        "ink_hex": "#e6edeb",
+        "ink_contrast": 15.5,
+        "accent_contrast": 9.85,
+        "accent_ink_contrast": 10.5,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "dark ground",
+          "metric": "is_dark",
+          "expected_eq": true,
+          "passed": true,
+          "detail": "is_dark=True (want True)"
+        },
+        {
+          "label": "green phosphor hue (115-175)",
+          "metric": "accent_h",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "accent_h=146.1\u00b0 (want 115-175\u00b0)"
+        },
+        {
+          "label": "monospace voice",
+          "metric": "type_mono",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "type_mono=0.986 (want >=0.65)"
+        },
+        {
+          "label": "sharp corners",
+          "metric": "radius",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "radius=0.002 (want <=0.2)"
+        }
+      ]
+    },
+    {
+      "id": "dark-minimalist-editorial",
+      "category": "polarity_inversion",
+      "prompt": "dark mode minimalist serif editorial",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 4,
+      "traits_total": 4,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "haute-editorial",
+          "arch_name": "Haute Editorial",
+          "phrase": "Vogue minimalist serif typography",
+          "is_dark": false,
+          "cosine": 0.489
+        },
+        {
+          "arch_id": "obsidian-luxury-supercar",
+          "arch_name": "Obsidian Carbon Luxury",
+          "phrase": "minimalist dark chrome luxury",
+          "is_dark": true,
+          "cosine": 0.406
+        },
+        {
+          "arch_id": "swiss-railway",
+          "arch_name": "Swiss Railway Timetable",
+          "phrase": "crisp Swiss minimalism",
+          "is_dark": false,
+          "cosine": 0.406
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.1166,
+        "bg_c": 0.0028,
+        "bg_h": 235.6,
+        "accent_l": 0.7655,
+        "accent_c": 0.1394,
+        "accent_h": 19.1,
+        "accent_text_l": 0.7655,
+        "secondary_l": 0.7655,
+        "secondary_c": 0.1518,
+        "secondary_h": 48.6,
+        "bg_hex": "#050506",
+        "surface1_hex": "#0e1011",
+        "accent_hex": "#ff8c8f",
+        "accent_ink_hex": "#080c0e",
+        "ink_hex": "#eaebec",
+        "ink_contrast": 17.07,
+        "accent_contrast": 9.11,
+        "accent_ink_contrast": 8.8,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "dark ground",
+          "metric": "is_dark",
+          "expected_eq": true,
+          "passed": true,
+          "detail": "is_dark=True (want True)"
+        },
+        {
+          "label": "serif voice",
+          "metric": "serif_active",
+          "expected_eq": true,
+          "passed": true,
+          "detail": "serif_active=True (want True)"
+        },
+        {
+          "label": "spacious minimal density",
+          "metric": "density",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "density=0.756 (want >=0.5)"
+        },
+        {
+          "label": "restrained chroma (bg_c<=0.025)",
+          "metric": "bg_c",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "bg_c=0.003 (want <=0.025)"
+        }
+      ]
+    },
+    {
+      "id": "light-hacker-terminal",
+      "category": "polarity_inversion",
+      "prompt": "daylight white mode monospace developer terminal",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 4,
+      "traits_total": 4,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "nocturnal-terminal",
+          "arch_name": "Nocturnal Terminal",
+          "phrase": "sharp dark monospace workstation",
+          "is_dark": true,
+          "cosine": 0.55
+        },
+        {
+          "arch_id": "midnight-plum-synth",
+          "arch_name": "Midnight Plum Studio",
+          "phrase": "modern creative developer dark theme",
+          "is_dark": true,
+          "cosine": 0.343
+        },
+        {
+          "arch_id": "brushed-titanium-spatial",
+          "arch_name": "Spatial Glass OS",
+          "phrase": "clean rounded futuristic light mode",
+          "is_dark": false,
+          "cosine": 0.327
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.9104,
+        "bg_c": 0.0065,
+        "bg_h": 172.9,
+        "accent_l": 0.4937,
+        "accent_c": 0.1298,
+        "accent_h": 152.1,
+        "accent_text_l": 0.4937,
+        "secondary_l": 0.4937,
+        "secondary_c": 0.1025,
+        "secondary_h": 79.7,
+        "bg_hex": "#dde3e1",
+        "surface1_hex": "#d2d9d6",
+        "accent_hex": "#00753a",
+        "accent_ink_hex": "#f0f7f4",
+        "ink_hex": "#0c0e0d",
+        "ink_contrast": 14.9,
+        "accent_contrast": 4.45,
+        "accent_ink_contrast": 5.33,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "light ground",
+          "metric": "is_dark",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "is_dark=False (want False)"
+        },
+        {
+          "label": "monospace voice",
+          "metric": "type_mono",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "type_mono=1.000 (want >=0.55)"
+        },
+        {
+          "label": "sans/mono family",
+          "metric": "serif_active",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "serif_active=False (want False)"
+        },
+        {
+          "label": "sharp geometry",
+          "metric": "radius",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "radius=0.000 (want <=0.3)"
+        }
+      ]
+    },
+    {
+      "id": "dark-botanical-herbarium",
+      "category": "polarity_inversion",
+      "prompt": "nocturnal dark forest botanical herbarium",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 3,
+      "traits_total": 3,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "cambium-botanical",
+          "arch_name": "Cambium Botanical",
+          "phrase": "handmade herbarium journal",
+          "is_dark": false,
+          "cosine": 0.615
+        },
+        {
+          "arch_id": "emerald-art-nouveau",
+          "arch_name": "Emerald Art Nouveau",
+          "phrase": "ornate botanical nocturnal luxury",
+          "is_dark": true,
+          "cosine": 0.615
+        },
+        {
+          "arch_id": "solarpunk-greenhouse",
+          "arch_name": "Solarpunk Conservatory",
+          "phrase": "bright hopeful botanical technology",
+          "is_dark": false,
+          "cosine": 0.537
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.2396,
+        "bg_c": 0.0196,
+        "bg_h": 91.3,
+        "accent_l": 0.7671,
+        "accent_c": 0.1487,
+        "accent_h": 140.5,
+        "accent_text_l": 0.7671,
+        "secondary_l": 0.7671,
+        "secondary_c": 0.116,
+        "secondary_h": 45.5,
+        "bg_hex": "#231f14",
+        "surface1_hex": "#312c20",
+        "accent_hex": "#7cca6d",
+        "accent_ink_hex": "#0c0b08",
+        "ink_hex": "#eeebe3",
+        "ink_contrast": 13.81,
+        "accent_contrast": 8.27,
+        "accent_ink_contrast": 9.88,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "dark ground",
+          "metric": "is_dark",
+          "expected_eq": true,
+          "passed": true,
+          "detail": "is_dark=True (want True)"
+        },
+        {
+          "label": "serif voice",
+          "metric": "serif_active",
+          "expected_eq": true,
+          "passed": true,
+          "detail": "serif_active=True (want True)"
+        },
+        {
+          "label": "forest/botanical hue (100-175)",
+          "metric": "accent_h",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "accent_h=140.5\u00b0 (want 100-175\u00b0)"
+        }
+      ]
+    },
+    {
+      "id": "light-cyberpunk-hud",
+      "category": "polarity_inversion",
+      "prompt": "clean white daytime cyberpunk interface",
+      "passed": false,
+      "diagnosis": "DATA_OR_FLOW",
+      "traits_passed": 2,
+      "traits_total": 3,
+      "seeds_passed": 1,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "nocturnal-terminal",
+          "arch_name": "Nocturnal Terminal",
+          "phrase": "cyber CLI interface",
+          "is_dark": true,
+          "cosine": 0.532
+        },
+        {
+          "arch_id": "rainy-shibuya-2am",
+          "arch_name": "2am Rainy Shibuya",
+          "phrase": "late night cyberpunk loft",
+          "is_dark": true,
+          "cosine": 0.498
+        },
+        {
+          "arch_id": "acid-techno-flyer",
+          "arch_name": "Berlin Acid Techno",
+          "phrase": "cyber rave glitch aesthetic",
+          "is_dark": true,
+          "cosine": 0.408
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.9291,
+        "bg_c": 0.0106,
+        "bg_h": 179.8,
+        "accent_l": 0.4823,
+        "accent_c": 0.1286,
+        "accent_h": 151.4,
+        "accent_text_l": 0.4823,
+        "secondary_l": 0.4823,
+        "secondary_c": 0.1127,
+        "secondary_h": 60.5,
+        "bg_hex": "#e0eae8",
+        "surface1_hex": "#d5e0dd",
+        "accent_hex": "#007236",
+        "accent_ink_hex": "#f0f7f5",
+        "ink_hex": "#0b0e0d",
+        "ink_contrast": 15.8,
+        "accent_contrast": 4.96,
+        "accent_ink_contrast": 5.6,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "light ground",
+          "metric": "is_dark",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "is_dark=False (want False)"
+        },
+        {
+          "label": "sans/mono technical voice",
+          "metric": "serif_active",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "serif_active=False (want False)"
+        },
+        {
+          "label": "vivid neon accent (C>=0.13)",
+          "metric": "accent_c",
+          "expected_eq": null,
+          "passed": false,
+          "detail": "accent_c=0.129 (want >=0.13)"
+        }
+      ]
+    },
+    {
+      "id": "blush-pink-cosmetic",
+      "category": "explicit_hue",
+      "prompt": "blush pink luxury skincare boutique",
+      "passed": false,
+      "diagnosis": "DATA_OR_FLOW",
+      "traits_passed": 2,
+      "traits_total": 3,
+      "seeds_passed": 1,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "haute-editorial",
+          "arch_name": "Haute Editorial",
+          "phrase": "luxury gallery exhibition catalogue",
+          "is_dark": false,
+          "cosine": 0.455
+        },
+        {
+          "arch_id": "french-patisserie",
+          "arch_name": "Parisian Patisserie",
+          "phrase": "delicate blush cream and raspberry serif",
+          "is_dark": false,
+          "cosine": 0.401
+        },
+        {
+          "arch_id": "vaporwave-mall-94",
+          "arch_name": "Vaporwave Mall 1994",
+          "phrase": "vaporwave 1994 shopping mall",
+          "is_dark": false,
+          "cosine": 0.394
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.2262,
+        "bg_c": 0.0121,
+        "bg_h": 36.9,
+        "accent_l": 0.7602,
+        "accent_c": 0.1648,
+        "accent_h": 353.7,
+        "accent_text_l": 0.7602,
+        "secondary_l": 0.7602,
+        "secondary_c": 0.1349,
+        "secondary_h": 356.6,
+        "bg_hex": "#211a18",
+        "surface1_hex": "#302724",
+        "accent_hex": "#ff80b9",
+        "accent_ink_hex": "#0e0a09",
+        "ink_hex": "#efeae8",
+        "ink_contrast": 14.32,
+        "accent_contrast": 7.38,
+        "accent_ink_contrast": 8.5,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "light ground",
+          "metric": "is_dark",
+          "expected_eq": false,
+          "passed": false,
+          "detail": "is_dark=True (want False)"
+        },
+        {
+          "label": "pink/rose hue (320-360 or 0-30)",
+          "metric": "accent_h",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "accent_h=353.7\u00b0 (want 320-360\u00b0 or 0-30\u00b0)"
+        },
+        {
+          "label": "spacious luxury density",
+          "metric": "density",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "density=0.906 (want >=0.55)"
+        }
+      ]
+    },
+    {
+      "id": "icy-glacier-app",
+      "category": "explicit_hue",
+      "prompt": "icy glacier blue Scandinavian minimalism",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 4,
+      "traits_total": 4,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "nordic-glacier-daylight",
+          "arch_name": "Nordic Glacier Daylight",
+          "phrase": "clean frozen fjord minimalism",
+          "is_dark": false,
+          "cosine": 0.657
+        },
+        {
+          "arch_id": "swiss-railway",
+          "arch_name": "Swiss Railway Timetable",
+          "phrase": "crisp Swiss minimalism",
+          "is_dark": false,
+          "cosine": 0.48
+        },
+        {
+          "arch_id": "nordic-birch-cabin",
+          "arch_name": "Nordic Birch Cabin",
+          "phrase": "clean warm minimalist Nordic home",
+          "is_dark": false,
+          "cosine": 0.48
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.9256,
+        "bg_c": 0.0409,
+        "bg_h": 236.3,
+        "accent_l": 0.4953,
+        "accent_c": 0.1179,
+        "accent_h": 242.1,
+        "accent_text_l": 0.4953,
+        "secondary_l": 0.4953,
+        "secondary_c": 0.0845,
+        "secondary_h": 203.6,
+        "bg_hex": "#ceebff",
+        "surface1_hex": "#bfe2f7",
+        "accent_hex": "#00689e",
+        "accent_ink_hex": "#f0f6fa",
+        "ink_hex": "#060e14",
+        "ink_contrast": 15.67,
+        "accent_contrast": 4.89,
+        "accent_ink_contrast": 5.55,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "light ground",
+          "metric": "is_dark",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "is_dark=False (want False)"
+        },
+        {
+          "label": "cool blue/cyan bg hue (190-275)",
+          "metric": "bg_h",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "bg_h=236.3\u00b0 (want 190-275\u00b0)"
+        },
+        {
+          "label": "cool blue/cyan accent hue (190-275)",
+          "metric": "accent_h",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "accent_h=242.1\u00b0 (want 190-275\u00b0)"
+        },
+        {
+          "label": "sans minimalist voice",
+          "metric": "serif_active",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "serif_active=False (want False)"
+        }
+      ]
+    },
+    {
+      "id": "terracotta-desert-pottery",
+      "category": "explicit_hue",
+      "prompt": "warm terracotta desert pottery studio",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 3,
+      "traits_total": 3,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "desert-terracotta-adobe",
+          "arch_name": "Desert Terracotta Adobe",
+          "phrase": "warm earth-tone pottery studio",
+          "is_dark": false,
+          "cosine": 0.822
+        },
+        {
+          "arch_id": "cambium-botanical",
+          "arch_name": "Cambium Botanical",
+          "phrase": "organic paper sage and terracotta",
+          "is_dark": false,
+          "cosine": 0.477
+        },
+        {
+          "arch_id": "miyazaki-morning",
+          "arch_name": "Miyazaki Morning",
+          "phrase": "Studio Ghibli sunlit meadow",
+          "is_dark": false,
+          "cosine": 0.433
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.8959,
+        "bg_c": 0.0393,
+        "bg_h": 46.2,
+        "accent_l": 0.4826,
+        "accent_c": 0.1725,
+        "accent_h": 34.3,
+        "accent_text_l": 0.4826,
+        "secondary_l": 0.4826,
+        "secondary_c": 0.0846,
+        "secondary_h": 186.3,
+        "bg_hex": "#f4d5c7",
+        "surface1_hex": "#edcaba",
+        "accent_hex": "#aa2600",
+        "accent_ink_hex": "#faf4f1",
+        "ink_hex": "#140b07",
+        "ink_contrast": 14.11,
+        "accent_contrast": 5.1,
+        "accent_ink_contrast": 6.44,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "light warm ground",
+          "metric": "is_dark",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "is_dark=False (want False)"
+        },
+        {
+          "label": "terracotta/clay accent hue (15-65)",
+          "metric": "accent_h",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "accent_h=34.3\u00b0 (want 15-65\u00b0)"
+        },
+        {
+          "label": "tactile grain",
+          "metric": "surface_grain",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "surface_grain=0.713 (want >=0.35)"
+        }
+      ]
+    },
+    {
+      "id": "mustard-70s-magazine",
+      "category": "explicit_hue",
+      "prompt": "mustard yellow 1970s print magazine",
+      "passed": true,
+      "diagnosis": "PASS",
+      "traits_passed": 3,
+      "traits_total": 3,
+      "seeds_passed": 3,
+      "resolver_joint_reachable": true,
+      "resolver_unreachable_traits": [],
+      "minilm_neighbors": [
+        {
+          "arch_id": "raw-newspaper-broadsheet",
+          "arch_name": "Newspaper Broadsheet",
+          "phrase": "classic printed newspaper broadsheet",
+          "is_dark": false,
+          "cosine": 0.487
+        },
+        {
+          "arch_id": "bauhaus-primary-school",
+          "arch_name": "Bauhaus Geometric",
+          "phrase": "Weimar red yellow blue modernist poster",
+          "is_dark": false,
+          "cosine": 0.443
+        },
+        {
+          "arch_id": "autumn-orchard",
+          "arch_name": "Autumn Cider Orchard",
+          "phrase": "cozy fall harvest magazine",
+          "is_dark": false,
+          "cosine": 0.4
+        }
+      ],
+      "resolved_metrics": {
+        "bg_l": 0.8184,
+        "bg_c": 0.0088,
+        "bg_h": 83.3,
+        "accent_l": 0.4615,
+        "accent_c": 0.0951,
+        "accent_h": 96.1,
+        "accent_text_l": 0.4615,
+        "secondary_l": 0.4615,
+        "secondary_c": 0.1044,
+        "secondary_h": 114.6,
+        "bg_hex": "#c6c3bd",
+        "surface1_hex": "#c1bdb7",
+        "accent_hex": "#685700",
+        "accent_ink_hex": "#f8f5ef",
+        "ink_hex": "#0e0d0b",
+        "ink_contrast": 11.06,
+        "accent_contrast": 4.02,
+        "accent_ink_contrast": 6.48,
+        "in_mid_grey_mud": false
+      },
+      "traits": [
+        {
+          "label": "light vintage paper",
+          "metric": "is_dark",
+          "expected_eq": false,
+          "passed": true,
+          "detail": "is_dark=False (want False)"
+        },
+        {
+          "label": "mustard/ochre accent hue (65-110)",
+          "metric": "accent_h",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "accent_h=96.1\u00b0 (want 65-110\u00b0)"
+        },
+        {
+          "label": "tactile print grain",
+          "metric": "surface_grain",
+          "expected_eq": null,
+          "passed": true,
+          "detail": "surface_grain=0.625 (want >=0.25)"
+        }
+      ]
+    }
+  ],
+  "counterfactuals": [
+    {
+      "id": "minimalist-vs-pastel",
+      "base": "minimalist",
+      "modified": "pastel minimalist",
+      "passed": true,
+      "checks": [
+        {
+          "label": "keeps light ground",
+          "passed": true,
+          "detail": "base=False -> mod=False"
+        },
+        {
+          "label": "higher accent lightness (+0.12)",
+          "passed": true,
+          "detail": "0.467 -> 0.832 (\u0394=+0.364, want >=+0.12)"
+        },
+        {
+          "label": "more tinted ground (+0.01)",
+          "passed": true,
+          "detail": "0.006 -> 0.054 (\u0394=+0.048, want >=+0.01)"
+        }
+      ],
+      "base_bg": "#d4d1cd",
+      "mod_bg": "#ffd9f4",
+      "base_accent": "#89432f",
+      "mod_accent": "#b3c6ff"
+    },
+    {
+      "id": "minimalist-vs-dark",
+      "base": "minimalist",
+      "modified": "dark minimalist",
+      "passed": false,
+      "checks": [
+        {
+          "label": "flips to dark",
+          "passed": true,
+          "detail": "mod=True (want True)"
+        },
+        {
+          "label": "keeps low ornament (<=0.45)",
+          "passed": false,
+          "detail": "mod=0.468 (want <=0.45)"
+        }
+      ],
+      "base_bg": "#d4d1cd",
+      "mod_bg": "#040607",
+      "base_accent": "#89432f",
+      "mod_accent": "#ff8b85"
+    },
+    {
+      "id": "editorial-vs-brutalist",
+      "base": "editorial",
+      "modified": "brutalist editorial",
+      "passed": true,
+      "checks": [
+        {
+          "label": "heavier display weight (+0.12)",
+          "passed": true,
+          "detail": "0.102 -> 0.944 (\u0394=+0.842, want >=+0.12)"
+        },
+        {
+          "label": "stronger borders (+0.15)",
+          "passed": true,
+          "detail": "0.227 -> 0.960 (\u0394=+0.733, want >=+0.15)"
+        },
+        {
+          "label": "sharper corners (radius<=0.25)",
+          "passed": true,
+          "detail": "mod=0.048 (want <=0.25)"
+        }
+      ],
+      "base_bg": "#f7f4f0",
+      "mod_bg": "#cfcac0",
+      "base_accent": "#8f3845",
+      "mod_accent": "#b20026"
+    },
+    {
+      "id": "lisbon-vs-rainy-lisbon",
+      "base": "Lisbon tram ticket",
+      "modified": "rainy Lisbon tram ticket",
+      "passed": true,
+      "checks": [
+        {
+          "label": "'rainy' must NOT hijack to dark mode",
+          "passed": true,
+          "detail": "base=False -> mod=False"
+        }
+      ],
+      "base_bg": "#dcd7c9",
+      "mod_bg": "#d5cebe",
+      "base_accent": "#00699f",
+      "mod_accent": "#006d95"
+    },
+    {
+      "id": "terminal-vs-amber-terminal",
+      "base": "hacker terminal",
+      "modified": "warm amber hacker terminal",
+      "passed": true,
+      "checks": [
+        {
+          "label": "stays dark",
+          "passed": true,
+          "detail": "mod=True (want True)"
+        },
+        {
+          "label": "stays monospace (>=0.6)",
+          "passed": true,
+          "detail": "mod=0.972 (want >=0.6)"
+        },
+        {
+          "label": "moves accent to amber (40-100)",
+          "passed": true,
+          "detail": "mod=74.7\u00b0"
+        }
+      ],
+      "base_bg": "#0c1311",
+      "mod_bg": "#111008",
+      "base_accent": "#00db72",
+      "mod_accent": "#f3a400"
+    },
+    {
+      "id": "bakery-vs-mono-bakery",
+      "base": "Copenhagen bakery menu",
+      "modified": "monospace Copenhagen bakery menu",
+      "passed": true,
+      "checks": [
+        {
+          "label": "stays light",
+          "passed": true,
+          "detail": "mod=False (want False)"
+        },
+        {
+          "label": "increases monospace (+0.25)",
+          "passed": true,
+          "detail": "0.045 -> 0.940 (\u0394=+0.895, want >=+0.25)"
+        }
+      ],
+      "base_bg": "#fce6d6",
+      "mod_bg": "#ffe9da",
+      "base_accent": "#ed9ea3",
+      "mod_accent": "#eb9ea4"
+    },
+    {
+      "id": "jazz-bar-vs-sunlit-cafe",
+      "base": "midnight jazz bar",
+      "modified": "sunlit morning jazz cafe",
+      "passed": true,
+      "checks": [
+        {
+          "label": "base is dark",
+          "passed": true,
+          "detail": "base=True (want True)"
+        },
+        {
+          "label": "modified flips light",
+          "passed": true,
+          "detail": "mod=False (want False)"
+        }
+      ],
+      "base_bg": "#210e18",
+      "mod_bg": "#f9dad3",
+      "base_accent": "#efa400",
+      "mod_accent": "#8c5800"
+    },
+    {
+      "id": "swiss-vs-soft-swiss",
+      "base": "Swiss railway timetable",
+      "modified": "soft rounded playful Swiss timetable",
+      "passed": true,
+      "checks": [
+        {
+          "label": "increases corner radius (+0.20)",
+          "passed": true,
+          "detail": "0.000 -> 0.344 (\u0394=+0.344, want >=+0.20)"
+        },
+        {
+          "label": "increases organic softness (+0.15)",
+          "passed": true,
+          "detail": "0.000 -> 0.229 (\u0394=+0.229, want >=+0.15)"
+        }
+      ],
+      "base_bg": "#f8f9fa",
+      "mod_bg": "#f3f5f5",
+      "base_accent": "#b9001d",
+      "mod_accent": "#be0021"
+    }
+  ],
+  "unseen_nudges": [
+    {
+      "id": "nudge-breathable",
+      "anchor_id": "brutalist-concrete",
+      "prompt": "a little more breathable",
+      "passed": true,
+      "direction_ok": true,
+      "preserve_ok": true,
+      "max_preserved_drift": 0.0,
+      "mean_gate": 0.077,
+      "directions": [
+        "density: +0.258 (ok)"
+      ],
+      "preserved_errors": {
+        "polarity": 0.0,
+        "voice_serif": 0.0,
+        "type_mono": 0.0,
+        "radius": 0.0
+      }
+    },
+    {
+      "id": "nudge-soften-corners",
+      "anchor_id": "swiss-railway",
+      "prompt": "soften the sharp corners",
+      "passed": true,
+      "direction_ok": true,
+      "preserve_ok": true,
+      "max_preserved_drift": 0.0,
+      "mean_gate": 0.038,
+      "directions": [
+        "radius: +0.887 (ok)"
+      ],
+      "preserved_errors": {
+        "polarity": 0.0,
+        "voice_serif": 0.0,
+        "type_mono": 0.0,
+        "density": 0.0
+      }
+    },
+    {
+      "id": "nudge-keep-colors-mono",
+      "anchor_id": "cambium-botanical",
+      "prompt": "keep the colors, switch to monospace",
+      "passed": true,
+      "direction_ok": true,
+      "preserve_ok": true,
+      "max_preserved_drift": 0.0,
+      "mean_gate": 0.077,
+      "directions": [
+        "type_mono: +0.814 (ok)"
+      ],
+      "preserved_errors": {
+        "polarity": 0.0,
+        "bg_chroma": 0.0,
+        "accent_chroma": 0.0
+      }
+    },
+    {
+      "id": "nudge-center-layout",
+      "anchor_id": "hifi-manual-1974",
+      "prompt": "center the whole layout",
+      "passed": true,
+      "direction_ok": true,
+      "preserve_ok": true,
+      "max_preserved_drift": 0.0,
+      "mean_gate": 0.038,
+      "directions": [
+        "alignment: +0.823 (ok)"
+      ],
+      "preserved_errors": {
+        "polarity": 0.0,
+        "type_mono": 0.0,
+        "bg_chroma": 0.0,
+        "radius": 0.0
+      }
+    },
+    {
+      "id": "nudge-muted-calm",
+      "anchor_id": "risograph-zine",
+      "prompt": "tone down the saturation and calm it down",
+      "passed": true,
+      "direction_ok": true,
+      "preserve_ok": true,
+      "max_preserved_drift": 0.0,
+      "mean_gate": 0.154,
+      "directions": [
+        "accent_chroma: -0.661 (ok)"
+      ],
+      "preserved_errors": {
+        "polarity": 0.0,
+        "voice_serif": 0.0,
+        "type_mono": 0.0
+      }
+    },
+    {
+      "id": "nudge-snappier",
+      "anchor_id": "candlelit-library",
+      "prompt": "make animations faster and snappier",
+      "passed": true,
+      "direction_ok": true,
+      "preserve_ok": true,
+      "max_preserved_drift": 0.0,
+      "mean_gate": 0.038,
+      "directions": [
+        "motion_tempo: +0.840 (ok)"
+      ],
+      "preserved_errors": {
+        "polarity": 0.0,
+        "voice_serif": 0.0,
+        "bg_chroma": 0.0,
+        "radius": 0.0
+      }
+    },
+    {
+      "id": "nudge-warmer-pastel",
+      "anchor_id": "monastic-stone",
+      "prompt": "make it more pastel",
+      "passed": false,
+      "direction_ok": true,
+      "preserve_ok": false,
+      "max_preserved_drift": 0.1428,
+      "mean_gate": 0.346,
+      "directions": [
+        "bg_chroma: +0.608 (ok)",
+        "accent_lightness: +0.483 (ok)"
+      ],
+      "preserved_errors": {
+        "polarity": 0.1428,
+        "density": 0.0
+      }
+    },
+    {
+      "id": "nudge-dark-keep-type",
+      "anchor_id": "haute-editorial",
+      "prompt": "flip to dark mode, keep the typography",
+      "passed": true,
+      "direction_ok": true,
+      "preserve_ok": true,
+      "max_preserved_drift": 0.0,
+      "mean_gate": 0.115,
+      "directions": [
+        "polarity: -0.944 (ok)"
+      ],
+      "preserved_errors": {
+        "voice_serif": 0.0,
+        "type_mono": 0.0,
+        "display_weight": 0.0
+      }
+    }
+  ]
+}

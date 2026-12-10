@@ -1,0 +1,423 @@
+{
+  "version": "1.0",
+  "description": "LOCKED HOLDOUT EVALUATION SUITE — never tune prompts or add verbatim phrases from this file to training data.",
+  "prompts": [
+    {
+      "id": "wes-anderson-hotel",
+      "category": "cultural_reference",
+      "prompt": "Wes Anderson pastel hotel lobby",
+      "notes": "Symmetrical/centered, airy pastel blush/mint/mustard tones, refined serif/display.",
+      "traits": [
+        { "label": "light pastel ground", "metric": "is_dark", "eq": false },
+        { "label": "pastel fill lightness (L>=0.68)", "metric": "accent_l", "min": 0.68 },
+        { "label": "visible tinted ground (bg_c>=0.02)", "metric": "bg_c", "min": 0.02 },
+        { "label": "centered/editorial alignment", "metric": "alignment", "min": 0.45 }
+      ]
+    },
+    {
+      "id": "strawberry-milk-gameboy",
+      "category": "color_x_style",
+      "prompt": "strawberry milk pastel retro handheld",
+      "notes": "Pastel pink/blush light aesthetic with playful retro charm.",
+      "traits": [
+        { "label": "light ground", "metric": "is_dark", "eq": false },
+        { "label": "pink/strawberry hue (320-360 or 0-35)", "metric": "accent_h", "hue_ranges": [[320, 360], [0, 35]] },
+        { "label": "pastel fill lightness (L>=0.68)", "metric": "accent_l", "min": 0.68 },
+        { "label": "visible pink tint", "metric": "bg_c", "min": 0.022 }
+      ]
+    },
+    {
+      "id": "rave-flyer-90s",
+      "category": "cultural_reference",
+      "prompt": "1990s underground rave flyer",
+      "notes": "Bold heavy display, vivid neon high-chroma accent, punchy graphic edge.",
+      "traits": [
+        { "label": "heavy display weight", "metric": "display_weight", "min": 0.62 },
+        { "label": "vivid neon accent (C>=0.15)", "metric": "accent_c", "min": 0.15 },
+        { "label": "sharp or punchy corners", "metric": "radius", "max": 0.35 }
+      ]
+    },
+    {
+      "id": "gothic-stained-glass",
+      "category": "cultural_reference",
+      "prompt": "dark gothic cathedral stained glass",
+      "notes": "Deep dark ground, ornate classical serif, jewel-toned vivid accent.",
+      "traits": [
+        { "label": "dark cathedral ground", "metric": "is_dark", "eq": true },
+        { "label": "serif voice", "metric": "serif_active", "eq": true },
+        { "label": "ornamental flourishes", "metric": "ornament_rules", "min": 0.5 },
+        { "label": "rich jewel accent (C>=0.12)", "metric": "accent_c", "min": 0.12 }
+      ]
+    },
+    {
+      "id": "bauhaus-brochure",
+      "category": "cultural_reference",
+      "prompt": "Bauhaus geometric exhibition brochure",
+      "notes": "Clean light modernist grid, sans voice, sharp corners, primary bold accent.",
+      "traits": [
+        { "label": "light gallery ground", "metric": "is_dark", "eq": false },
+        { "label": "sans modernist voice", "metric": "serif_active", "eq": false },
+        { "label": "sharp geometric corners", "metric": "radius", "max": 0.25 },
+        { "label": "bold primary accent (C>=0.13)", "metric": "accent_c", "min": 0.13 }
+      ]
+    },
+    {
+      "id": "obsidian-gold-watch",
+      "category": "color_x_style",
+      "prompt": "black obsidian and gold luxury timepiece",
+      "notes": "Deep dark obsidian ground, warm gold/amber accent, refined luxury restraint.",
+      "traits": [
+        { "label": "dark obsidian ground", "metric": "is_dark", "eq": true },
+        { "label": "gold/amber accent (50-105)", "metric": "accent_h", "hue_ranges": [[50, 105]] },
+        { "label": "calm luxury tempo", "metric": "motion_tempo", "max": 0.6 }
+      ]
+    },
+    {
+      "id": "mint-clinical-pharmacy",
+      "category": "color_x_style",
+      "prompt": "clean mint green clinical wellness app",
+      "notes": "Crisp light ground, mint/sage green hue, clean sans voice.",
+      "traits": [
+        { "label": "light clinical ground", "metric": "is_dark", "eq": false },
+        { "label": "mint/green hue (125-200)", "metric": "accent_h", "hue_ranges": [[125, 200]] },
+        { "label": "clean sans voice", "metric": "serif_active", "eq": false }
+      ]
+    },
+    {
+      "id": "kyoto-poetry-zine",
+      "category": "cultural_reference",
+      "prompt": "handcrafted Kyoto paper poetry booklet",
+      "notes": "Light tactile paper, serif voice, spacious calm literary cadence.",
+      "traits": [
+        { "label": "light paper ground", "metric": "is_dark", "eq": false },
+        { "label": "serif literary voice", "metric": "serif_active", "eq": true },
+        { "label": "spacious density", "metric": "density", "min": 0.55 },
+        { "label": "calm tempo", "metric": "motion_tempo", "max": 0.55 }
+      ]
+    },
+    {
+      "id": "soviet-transit-map",
+      "category": "cultural_reference",
+      "prompt": "Soviet constructivist red and black poster",
+      "notes": "Sharp zero/low radius, bold heavy weight, crimson/red accent, strong borders.",
+      "traits": [
+        { "label": "red/crimson accent (5-48 or 345-360)", "metric": "accent_h", "hue_ranges": [[5, 48], [345, 360]] },
+        { "label": "sharp brutal corners", "metric": "radius", "max": 0.2 },
+        { "label": "heavy display weight", "metric": "display_weight", "min": 0.65 },
+        { "label": "bold borders", "metric": "border_weight", "min": 0.5 }
+      ]
+    },
+    {
+      "id": "cyberpunk-ramen-stall",
+      "category": "evocative_collision",
+      "prompt": "midnight neon Tokyo ramen stall",
+      "notes": "Dark nocturnal city ground, vivid neon accent, crisp urban tech energy.",
+      "traits": [
+        { "label": "dark nocturnal ground", "metric": "is_dark", "eq": true },
+        { "label": "vivid neon accent (C>=0.14)", "metric": "accent_c", "min": 0.14 }
+      ]
+    },
+    {
+      "id": "bright-safety-manual",
+      "category": "explicit_hue",
+      "prompt": "bright safety yellow industrial instruction manual",
+      "notes": "Light utilitarian technical sheet with yellow/amber accent, sharp geometry, sans/mono.",
+      "traits": [
+        { "label": "light manual ground", "metric": "is_dark", "eq": false },
+        { "label": "yellow/amber accent (60-115)", "metric": "accent_h", "hue_ranges": [[60, 115]] },
+        { "label": "sans/mono technical voice", "metric": "serif_active", "eq": false },
+        { "label": "sharp corners", "metric": "radius", "max": 0.25 }
+      ]
+    },
+    {
+      "id": "swiss-bank-monochrome",
+      "category": "color_x_style",
+      "prompt": "monochrome minimalist Swiss private bank",
+      "notes": "Ultra-clean neutral light ground, low chroma monochrome, crisp sans.",
+      "traits": [
+        { "label": "light ground", "metric": "is_dark", "eq": false },
+        { "label": "achromatic ground (bg_c<=0.018)", "metric": "bg_c", "max": 0.018 },
+        { "label": "restrained accent (accent_c<=0.09)", "metric": "accent_c", "max": 0.09 },
+        { "label": "sans voice", "metric": "serif_active", "eq": false }
+      ]
+    },
+    {
+      "id": "autumn-pumpkin-cafe",
+      "category": "evocative_collision",
+      "prompt": "cozy autumn cinnamon and pumpkin coffeehouse",
+      "notes": "Warm amber/terracotta orange palette, cozy organic serif, tactile grain.",
+      "traits": [
+        { "label": "warm autumn accent (20-85)", "metric": "accent_h", "hue_ranges": [[20, 85]] },
+        { "label": "warm ground hue (35-100)", "metric": "bg_h", "hue_ranges": [[35, 100]] },
+        { "label": "tactile warmth grain", "metric": "surface_grain", "min": 0.3 }
+      ]
+    },
+    {
+      "id": "pink-barbie-brutalism",
+      "category": "color_x_style",
+      "prompt": "hot pink neo-brutalist web zine",
+      "notes": "Vivid magenta/pink accent, sharp corners, bold borders, heavy display.",
+      "traits": [
+        { "label": "pink/magenta accent (315-360 or 0-25)", "metric": "accent_h", "hue_ranges": [[315, 360], [0, 25]] },
+        { "label": "vivid accent (C>=0.14)", "metric": "accent_c", "min": 0.14 },
+        { "label": "sharp brutalist corners", "metric": "radius", "max": 0.22 },
+        { "label": "bold borders", "metric": "border_weight", "min": 0.5 }
+      ]
+    },
+    {
+      "id": "olive-military-guide",
+      "category": "explicit_hue",
+      "prompt": "muted olive drab military field manual",
+      "notes": "Olive/moss green palette, utilitarian monospace/sans, sharp technical layout.",
+      "traits": [
+        { "label": "olive/green hue (95-165)", "metric": "accent_h", "hue_ranges": [[95, 165]] },
+        { "label": "sans/mono utilitarian voice", "metric": "serif_active", "eq": false },
+        { "label": "sharp utilitarian corners", "metric": "radius", "max": 0.3 }
+      ]
+    },
+    {
+      "id": "blood-red-metal-vinyl",
+      "category": "polarity_inversion",
+      "prompt": "dark blood red heavy metal album sleeve",
+      "notes": "Dark ground, crimson/red accent, heavy display weight.",
+      "traits": [
+        { "label": "dark ground", "metric": "is_dark", "eq": true },
+        { "label": "red/crimson accent (5-45 or 345-360)", "metric": "accent_h", "hue_ranges": [[5, 45], [345, 360]] },
+        { "label": "heavy display weight", "metric": "display_weight", "min": 0.58 }
+      ]
+    },
+    {
+      "id": "brass-steampunk-log",
+      "category": "evocative_collision",
+      "prompt": "warm brass and leather steampunk airship logbook",
+      "notes": "Dark or aged warm mahogany/amber tone, brass gold accent, serif + grain.",
+      "traits": [
+        { "label": "warm brass/amber accent (35-100)", "metric": "accent_h", "hue_ranges": [[35, 100]] },
+        { "label": "serif vintage voice", "metric": "serif_active", "eq": true },
+        { "label": "tactile grain", "metric": "surface_grain", "min": 0.35 }
+      ]
+    },
+    {
+      "id": "daylight-mono-wiki",
+      "category": "polarity_inversion",
+      "prompt": "crisp white daylight monospace research wiki",
+      "notes": "Light ground, strong monospace axis, compact clean structure.",
+      "traits": [
+        { "label": "light ground", "metric": "is_dark", "eq": false },
+        { "label": "sans/mono voice", "metric": "serif_active", "eq": false },
+        { "label": "monospace axis (>=0.55)", "metric": "type_mono", "min": 0.55 }
+      ]
+    },
+    {
+      "id": "dark-serif-magazine",
+      "category": "polarity_inversion",
+      "prompt": "dark mode high-fashion serif magazine",
+      "notes": "Dark ground, Fraunces editorial serif, spacious luxury layout.",
+      "traits": [
+        { "label": "dark ground", "metric": "is_dark", "eq": true },
+        { "label": "serif voice", "metric": "serif_active", "eq": true },
+        { "label": "spacious editorial density", "metric": "density", "min": 0.5 }
+      ]
+    },
+    {
+      "id": "pastel-peach-storybook",
+      "category": "color_x_style",
+      "prompt": "pastel peach children's picture book",
+      "notes": "Soft light peach/apricot pastel ground and fill, rounded friendly shapes.",
+      "traits": [
+        { "label": "light ground", "metric": "is_dark", "eq": false },
+        { "label": "pastel fill lightness (L>=0.68)", "metric": "accent_l", "min": 0.68 },
+        { "label": "peach/warm hue (15-90)", "metric": "accent_h", "hue_ranges": [[15, 90]] },
+        { "label": "rounded friendly corners", "metric": "radius", "min": 0.45 }
+      ]
+    },
+    {
+      "id": "pastel-sky-minimal",
+      "category": "color_x_style",
+      "prompt": "airy pastel baby blue minimalist journal",
+      "notes": "Light pastel blue ground and fill, calm spacious layout.",
+      "traits": [
+        { "label": "light ground", "metric": "is_dark", "eq": false },
+        { "label": "pastel fill lightness (L>=0.68)", "metric": "accent_l", "min": 0.68 },
+        { "label": "blue/sky hue (195-275)", "metric": "accent_h", "hue_ranges": [[195, 275]] },
+        { "label": "spacious density", "metric": "density", "min": 0.55 }
+      ]
+    },
+    {
+      "id": "sage-meditation-app",
+      "category": "explicit_hue",
+      "prompt": "calm sage green mindfulness meditation app",
+      "notes": "Light serene sage green, rounded soft shapes, slow calm motion, spacious.",
+      "traits": [
+        { "label": "light serene ground", "metric": "is_dark", "eq": false },
+        { "label": "sage/green hue (115-185)", "metric": "accent_h", "hue_ranges": [[115, 185]] },
+        { "label": "spacious density", "metric": "density", "min": 0.55 },
+        { "label": "calm slow tempo", "metric": "motion_tempo", "max": 0.55 }
+      ]
+    },
+    {
+      "id": "charcoal-amber-dashboard",
+      "category": "explicit_hue",
+      "prompt": "dark charcoal and amber telemetry dashboard",
+      "notes": "Dark technical ground, amber accent, sans/mono precision.",
+      "traits": [
+        { "label": "dark ground", "metric": "is_dark", "eq": true },
+        { "label": "amber/gold accent (40-100)", "metric": "accent_h", "hue_ranges": [[40, 100]] },
+        { "label": "sans/mono technical voice", "metric": "serif_active", "eq": false }
+      ]
+    },
+    {
+      "id": "midnight-purple-synthwave",
+      "category": "color_x_style",
+      "prompt": "midnight purple synthwave arcade",
+      "notes": "Dark nocturnal violet/purple ground, vivid neon accent.",
+      "traits": [
+        { "label": "dark ground", "metric": "is_dark", "eq": true },
+        { "label": "purple/violet ground (255-335)", "metric": "bg_h", "hue_ranges": [[255, 335]] },
+        { "label": "vivid neon accent (C>=0.14)", "metric": "accent_c", "min": 0.14 }
+      ]
+    },
+    {
+      "id": "corporate-navy-fintech",
+      "category": "type_x_structure",
+      "prompt": "clean corporate navy blue fintech dashboard",
+      "notes": "Crisp light or clean professional blue, sans voice, restrained formal tone.",
+      "traits": [
+        { "label": "light ground", "metric": "is_dark", "eq": false },
+        { "label": "navy/cobalt blue accent (215-280)", "metric": "accent_h", "hue_ranges": [[215, 280]] },
+        { "label": "clean sans voice", "metric": "serif_active", "eq": false }
+      ]
+    },
+    {
+      "id": "coral-tropical-blog",
+      "category": "explicit_hue",
+      "prompt": "vibrant coral sunset tropical travel diary",
+      "notes": "Bright warm ground, vivid coral/orange-pink accent.",
+      "traits": [
+        { "label": "light sunny ground", "metric": "is_dark", "eq": false },
+        { "label": "coral/warm pink-orange hue (335-360 or 0-55)", "metric": "accent_h", "hue_ranges": [[335, 360], [0, 55]] },
+        { "label": "vivid accent (C>=0.12)", "metric": "accent_c", "min": 0.12 }
+      ]
+    },
+    {
+      "id": "aged-medieval-herbal",
+      "category": "cultural_reference",
+      "prompt": "aged parchment medieval botanical manuscript",
+      "notes": "Warm aged paper, high grain, ornate classical serif.",
+      "traits": [
+        { "label": "light aged parchment", "metric": "is_dark", "eq": false },
+        { "label": "serif voice", "metric": "serif_active", "eq": true },
+        { "label": "tactile grain", "metric": "surface_grain", "min": 0.4 },
+        { "label": "ornamental rules", "metric": "ornament_rules", "min": 0.5 }
+      ]
+    },
+    {
+      "id": "dark-neon-cyan-lab",
+      "category": "color_x_style",
+      "prompt": "dark sci-fi electric cyan laboratory terminal",
+      "notes": "Dark ground, cyan/teal neon accent, monospace technical voice.",
+      "traits": [
+        { "label": "dark ground", "metric": "is_dark", "eq": true },
+        { "label": "cyan/teal accent (170-240)", "metric": "accent_h", "hue_ranges": [[170, 240]] },
+        { "label": "monospace voice", "metric": "type_mono", "min": 0.45 },
+        { "label": "vivid neon accent (C>=0.13)", "metric": "accent_c", "min": 0.13 }
+      ]
+    }
+  ],
+  "counterfactual_pairs": [
+    {
+      "id": "holdout-cafe-vs-dark-cafe",
+      "base": "Parisian neighborhood cafe menu",
+      "modified": "dark mode Parisian neighborhood cafe menu",
+      "checks": [
+        { "label": "base is light", "type": "base_eq", "metric": "is_dark", "eq": false },
+        { "label": "modified flips dark", "type": "modified_eq", "metric": "is_dark", "eq": true }
+      ]
+    },
+    {
+      "id": "holdout-magazine-vs-pastel",
+      "base": "architecture magazine",
+      "modified": "pastel architecture magazine",
+      "checks": [
+        { "label": "stays light", "type": "modified_eq", "metric": "is_dark", "eq": false },
+        { "label": "pastel accent fill (L>=0.68)", "type": "modified_min", "metric": "accent_l", "min": 0.68 }
+      ]
+    },
+    {
+      "id": "holdout-handbook-vs-neon",
+      "base": "engineering handbook",
+      "modified": "neon engineering handbook",
+      "checks": [
+        { "label": "boosts chroma (accent_c>=0.15)", "type": "modified_min", "metric": "accent_c", "min": 0.15 }
+      ]
+    },
+    {
+      "id": "holdout-journal-vs-mono",
+      "base": "botanical field journal",
+      "modified": "monospace botanical field journal",
+      "checks": [
+        { "label": "increases monospace (+0.30)", "type": "delta_min", "metric": "type_mono", "min_delta": 0.30 }
+      ]
+    },
+    {
+      "id": "holdout-poster-vs-monochrome",
+      "base": "festival poster",
+      "modified": "monochrome black and white festival poster",
+      "checks": [
+        { "label": "low accent chroma (<=0.09)", "type": "modified_max", "metric": "accent_c", "max": 0.09 }
+      ]
+    },
+    {
+      "id": "holdout-dashboard-vs-cobalt",
+      "base": "minimalist web app",
+      "modified": "cobalt blue minimalist web app",
+      "checks": [
+        { "label": "blue accent hue (215-280)", "type": "modified_hue", "metric": "accent_h", "hue_ranges": [[215, 280]] }
+      ]
+    }
+  ],
+  "unseen_nudges": [
+    {
+      "id": "holdout-nudge-serif",
+      "anchor_id": "swiss-railway",
+      "prompt": "give it a classic book serif font",
+      "expect_increase": ["voice_serif"],
+      "expect_preserve": ["polarity", "density", "alignment"]
+    },
+    {
+      "id": "holdout-nudge-darker",
+      "anchor_id": "cambium-botanical",
+      "prompt": "turn it into night mode",
+      "expect_decrease": ["polarity"],
+      "expect_preserve": ["voice_serif", "type_mono", "density", "radius"]
+    },
+    {
+      "id": "holdout-nudge-compact",
+      "anchor_id": "haute-editorial",
+      "prompt": "pack the layout tighter with less whitespace",
+      "expect_decrease": ["density"],
+      "expect_preserve": ["polarity", "voice_serif", "accent_chroma"]
+    },
+    {
+      "id": "holdout-nudge-neon",
+      "anchor_id": "nocturnal-terminal",
+      "prompt": "crank up the neon intensity",
+      "expect_increase": ["accent_chroma"],
+      "expect_preserve": ["polarity", "type_mono", "radius"]
+    },
+    {
+      "id": "holdout-nudge-borderless",
+      "anchor_id": "brutalist-concrete",
+      "prompt": "strip away the heavy outlines",
+      "expect_decrease": ["border_weight"],
+      "expect_preserve": ["polarity", "type_mono", "density"]
+    },
+    {
+      "id": "holdout-nudge-slower",
+      "anchor_id": "hifi-manual-1974",
+      "prompt": "slow everything down to a dreamy pace",
+      "expect_decrease": ["motion_tempo"],
+      "expect_preserve": ["polarity", "type_mono", "radius", "border_weight"]
+    }
+  ]
+}

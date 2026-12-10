@@ -62,6 +62,7 @@ def compute_loss(
     z_curr: torch.Tensor,
     z_target: torch.Tensor,
     mask: torch.Tensor,
+    cfg_drop_prob: float = 0.14,
 ) -> tuple[torch.Tensor, float, float]:
     bsz = emb.shape[0]
     # Isotropic unit-sphere embedding jitter improves zero-shot generalization on unseen phrasings
@@ -69,12 +70,11 @@ def compute_loss(
         emb = F.normalize(emb + 0.045 * torch.randn_like(emb), p=2, dim=-1)
     cond = model.encode_cond(emb, z_curr)
 
-    # 1. Preservation gate loss (BCE on touched_mask)
+    # 1. Preservation gate loss (BCE on touched_mask — always conditioned on real prompt!)
     gate_logits = model.predict_gate_logits(cond)
     gate_loss = F.binary_cross_entropy_with_logits(gate_logits, mask)
     if model.training:
-        # OOD absolute prior: heavily perturbed / far-from-nudge unit-sphere embeddings
-        # should default to full absolute styling (gate=1) instead of stalling on stale state.
+        # OOD absolute prior: far-from-nudge unit-sphere embeddings default to gate=1
         ood_n = max(8, bsz // 8)
         ood_emb = F.normalize(torch.randn(ood_n, emb.shape[-1], device=emb.device, dtype=emb.dtype), p=2, dim=-1)
         ood_cond = model.encode_cond(ood_emb, z_curr[:ood_n])
@@ -82,17 +82,34 @@ def compute_loss(
         ood_gate_loss = F.binary_cross_entropy_with_logits(ood_logits, torch.ones_like(ood_logits))
         gate_loss = gate_loss + 0.18 * ood_gate_loss
 
-    # 2. Conditional Flow Matching (OT-CFM linear interpolation path x_t = (1 - t) * x_0 + t * z_target)
+    # 2. Classifier-Free Guidance (CFG) unconditional conditioning dropout on flow velocity branch
+    if model.training and cfg_drop_prob > 0.0:
+        drop_mask = (torch.rand(bsz, 1, device=emb.device) < cfg_drop_prob).to(emb.dtype)
+        flow_emb = emb * (1.0 - drop_mask)
+        flow_cond = model.encode_cond(flow_emb, z_curr)
+    else:
+        flow_cond = cond
+
+    # 3. Conditional Flow Matching (OT-CFM linear interpolation path x_t = (1 - t) * x_0 + t * z_target)
     x_0 = torch.randn_like(z_target)
-    # Slight bias away from pure t=1 boundary improves Euler step sharpness
     t = torch.rand(bsz, device=emb.device, dtype=emb.dtype)
     t_view = t.unsqueeze(-1)
     x_t = (1.0 - t_view) * x_0 + t_view * z_target
     v_target = z_target - x_0
-    v_pred = model.predict_velocity(x_t, t, cond)
+    v_pred = model.predict_velocity(x_t, t, flow_cond)
 
-    # Weight active dimensions strongly (1.0) and inactive dims lightly (0.15) so flow focuses capacity on moving axes
-    dim_weights = 0.15 + 0.85 * mask
+    # Extra weight on high-salience perceptual dims (polarity, hues, accent_chroma, accent_lightness, voice)
+    perceptual_boost = torch.ones_like(z_target)
+    perceptual_boost[:, 0] = 1.6   # polarity
+    perceptual_boost[:, 4] = 1.25  # bg_chroma
+    perceptual_boost[:, 5] = 1.45  # accent_hue_cos
+    perceptual_boost[:, 6] = 1.45  # accent_hue_sin
+    perceptual_boost[:, 7] = 1.45  # accent_chroma
+    perceptual_boost[:, 8] = 1.45  # accent_lightness
+    perceptual_boost[:, 11] = 1.35 # voice_serif
+    perceptual_boost[:, 12] = 1.35 # type_mono
+
+    dim_weights = (0.15 + 0.85 * mask) * perceptual_boost
     flow_loss = ((v_pred - v_target) ** 2 * dim_weights).mean()
 
     total = flow_loss + 0.35 * gate_loss

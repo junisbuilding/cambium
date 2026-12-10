@@ -12,6 +12,8 @@ ml/__pycache__/
 ml/data/*.jsonl
 ml/data/*.npz
 ml/checkpoints/*.pt
+ml/checkpoints/minilm_tuned/
 web/public/models/*.bin
 ml/eval/*_contact_sheet.png
 ml/eval/*_contact_sheet.html
+demo/
