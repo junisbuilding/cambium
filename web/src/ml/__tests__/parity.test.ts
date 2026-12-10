@@ -11,6 +11,7 @@ interface ParityFixture {
   embedding_f32: number[];
   z_curr: number[];
   noise: number[];
+  guidance_scale?: number;
   expected_gate: number[];
   expected_z_out: number[];
 }
@@ -76,7 +77,9 @@ describe('Cambium Custom ML Engine vs PyTorch Golden Parity', () => {
       const { zOut, gate } = engine.sampleFlow(
         new Float32Array(fx.embedding_f32),
         new Float32Array(fx.z_curr),
-        new Float32Array(fx.noise)
+        new Float32Array(fx.noise),
+        undefined,
+        fx.guidance_scale
       );
       let maxGateDiff = 0;
       let maxZDiff = 0;
@@ -96,7 +99,9 @@ describe('Cambium Custom ML Engine vs PyTorch Golden Parity', () => {
       const { zOut } = engine.sampleFlow(
         emb,
         new Float32Array(fx.z_curr),
-        new Float32Array(fx.noise)
+        new Float32Array(fx.noise),
+        undefined,
+        fx.guidance_scale
       );
       let meanDiff = 0;
       for (let i = 0; i < zOut.length; i++) {

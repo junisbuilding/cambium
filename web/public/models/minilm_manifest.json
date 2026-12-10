@@ -1,6 +1,6 @@
 {
   "meta": {
-    "model": "sentence-transformers/all-MiniLM-L6-v2",
+    "model": "ml/checkpoints/minilm_tuned",
     "vocabSize": 30522,
     "hiddenSize": 384,
     "numHeads": 12,
@@ -8,7 +8,8 @@
     "numLayers": 6,
     "maxSeqLen": 64,
     "layerNormEps": 1e-12,
-    "int8CosineParity": 0.999561
+    "int8CosineParity": 0.999537,
+    "contentHash": "763f872cb311"
   },
   "byteLength": 22765032,
   "tensors": {

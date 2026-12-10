@@ -21,6 +21,7 @@ export interface MiniLmMeta {
   maxSeqLen: number;
   layerNormEps: number;
   int8CosineParity: number;
+  contentHash?: string;
 }
 
 export interface FlowHeadMeta {
@@ -32,6 +33,8 @@ export interface FlowHeadMeta {
   num_blocks: number;
   defaultSteps: number;
   gateSharpness: number;
+  defaultGuidanceScale?: number;
+  contentHash?: string;
 }
 
 export interface LoadedModelAssets {
@@ -42,8 +45,7 @@ export interface LoadedModelAssets {
   flowBuffer: ArrayBuffer;
 }
 
-const CACHE_NAME = 'cambium-models-v1';
-const FLOW_WEIGHTS_VERSION = '3';
+const CACHE_NAME = 'cambium-models-hashed-v1';
 
 async function fetchWithCacheAndProgress(
   url: string,
@@ -121,9 +123,9 @@ export async function loadModelAssets(
 ): Promise<LoadedModelAssets> {
   onProgress?.(0.02, 'Fetching manifests…');
   const [vocabResp, minilmManResp, flowManResp] = await Promise.all([
-    fetch(`${baseUrl}/vocab.json`),
-    fetch(`${baseUrl}/minilm_manifest.json`),
-    fetch(`${baseUrl}/cambium_flow_manifest.json?v=${FLOW_WEIGHTS_VERSION}`),
+    fetch(`${baseUrl}/vocab.json`, { cache: 'no-store' }),
+    fetch(`${baseUrl}/minilm_manifest.json`, { cache: 'no-store' }),
+    fetch(`${baseUrl}/cambium_flow_manifest.json`, { cache: 'no-store' }),
   ]);
 
   if (!vocabResp.ok || !minilmManResp.ok || !flowManResp.ok) {
@@ -147,12 +149,15 @@ export async function loadModelAssets(
     onProgress?.(frac, `Downloading weights (${mb} / ${totMb} MB)…`);
   };
 
+  const miniHash = minilmManifest.meta.contentHash ?? '0';
+  const flowHash = flowManifest.meta.contentHash ?? '0';
+
   const [minilmBuffer, flowBuffer] = await Promise.all([
-    fetchWithCacheAndProgress(`${baseUrl}/minilm_int8.bin`, (n) => {
+    fetchWithCacheAndProgress(`${baseUrl}/minilm_int8.bin?h=${miniHash}`, (n) => {
       loadedMini = n;
       report();
     }),
-    fetchWithCacheAndProgress(`${baseUrl}/cambium_flow_f32.bin?v=${FLOW_WEIGHTS_VERSION}`, (n) => {
+    fetchWithCacheAndProgress(`${baseUrl}/cambium_flow_f32.bin?h=${flowHash}`, (n) => {
       loadedFlow = n;
       report();
     }),

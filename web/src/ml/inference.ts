@@ -155,7 +155,8 @@ export class CambiumInferenceEngine {
     prompt: string,
     zCurrGenome: CambiumGenome,
     seed?: number,
-    noiseScale = 0.55
+    noiseScale = 0.55,
+    guidanceScale?: number
   ): Promise<NeuralEvolutionResult> {
     const t0 = performance.now();
     const tokens = this.tokenizer.encodeWithTokens(prompt);
@@ -170,13 +171,13 @@ export class CambiumInferenceEngine {
     let gate: Float32Array;
     let embedding: Float32Array;
     if (this.gpu) {
-      const res = await this.gpu.infer(ids, zCurr, noise);
+      const res = await this.gpu.infer(ids, zCurr, noise, undefined, guidanceScale);
       zOut = res.zOut;
       gate = res.gate;
       embedding = res.embedding;
     } else {
       embedding = this.cpu.encodeTokenIds(ids);
-      const res = this.cpu.sampleFlow(embedding, zCurr, noise);
+      const res = this.cpu.sampleFlow(embedding, zCurr, noise, undefined, guidanceScale);
       zOut = res.zOut;
       gate = res.gate;
     }
@@ -209,6 +210,7 @@ export class CambiumInferenceEngine {
       input_ids: number[];
       z_curr: number[];
       noise: number[];
+      guidance_scale?: number;
       expected_z_out: number[];
     }>;
 
@@ -221,8 +223,8 @@ export class CambiumInferenceEngine {
       const zCurr = new Float32Array(fx.z_curr);
       const noise = new Float32Array(fx.noise);
       const res = this.gpu
-        ? await this.gpu.infer(ids, zCurr, noise)
-        : this.cpu.sampleFlow(this.cpu.encodeTokenIds(ids), zCurr, noise);
+        ? await this.gpu.infer(ids, zCurr, noise, undefined, fx.guidance_scale)
+        : this.cpu.sampleFlow(this.cpu.encodeTokenIds(ids), zCurr, noise, undefined, fx.guidance_scale);
       const latencyMs = performance.now() - t0;
 
       let mae = 0;

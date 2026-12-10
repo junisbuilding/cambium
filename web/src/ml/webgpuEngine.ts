@@ -9,7 +9,7 @@ import {
 
 const UNIFORM_STRIDE_BYTES = 256; // WebGPU spec guaranteed minUniformBufferOffsetAlignment
 const UNIFORM_STRIDE_U32 = UNIFORM_STRIDE_BYTES / 4;
-const MAX_OP_SLOTS = 384;
+const MAX_OP_SLOTS = 768;
 
 /**
  * Single WGSL shader module housing all compute kernels for:
@@ -447,6 +447,15 @@ fn flow_misc(
       arena[P.p4 + i] = g;
       arena[P.p5 + i] = (1.0 - g) * arena[P.p2 + i] + g * arena[P.p3 + i];
     }
+  } else if (P.p0 == 3u) {
+    // CFG Euler update: x += dt * (v_uncond + w * (v_cond - v_uncond)), mirrored into both flowIn buffers
+    if (i < P.p5) {
+      let vc = arena[P.p3 + i];
+      let vu = arena[P.p4 + i];
+      let x_next = arena[P.p1 + i] + P.f0 * (vu + P.f1 * (vc - vu));
+      arena[P.p1 + i] = x_next;
+      arena[P.p2 + i] = x_next;
+    }
   }
 }
 `;
@@ -490,6 +499,8 @@ export class WebGpuCambiumEngine {
   private readonly offFfn: number;
   private readonly offCondIn: number; // [emb(384), zCurr(26)]
   private readonly offZCurr: number;
+  private readonly offUncondIn: number; // [zeros(384), zCurr(26)] for CFG
+  private readonly offUncondZCurr: number;
   private readonly offCond1: number;
   private readonly offCond: number;
   private readonly offGateHid: number;
@@ -497,10 +508,14 @@ export class WebGpuCambiumEngine {
   private readonly offFlowIn: number; // [x(26), time(32), cond(256)]
   private readonly offTimeEmb: number;
   private readonly offFlowCond: number;
+  private readonly offFlowInUncond: number; // [x(26), time(32), condUncond(256)]
+  private readonly offTimeEmbUncond: number;
+  private readonly offFlowCondUncond: number;
   private readonly offFlowH: number;
   private readonly offFlowTmp1: number;
   private readonly offFlowTmp2: number;
   private readonly offVel: number;
+  private readonly offVelUncond: number;
   private readonly offOutPacked: number; // [zMixed(26), gate(26)] -> single 52-float readback!
 
   private constructor(device: GPUDevice, assets: LoadedModelAssets) {
@@ -532,20 +547,27 @@ export class WebGpuCambiumEngine {
     // Layout condIn as contiguous [emb(384), zCurr(26)] so mean_pool_l2 writes straight into condIn[0..384]
     this.offCondIn = alloc(H + GENOME_DIM);
     this.offZCurr = this.offCondIn + H;
+    this.offUncondIn = alloc(H + GENOME_DIM);
+    this.offUncondZCurr = this.offUncondIn + H;
     this.offCond1 = alloc(condDim);
     this.offCond = alloc(condDim);
     this.offGateHid = alloc(condDim);
     this.offGateLogits = alloc(GENOME_DIM);
 
-    // Layout flowIn as contiguous [x(26), time(32), cond(256)]
+    // Layout flowIn as contiguous [x(26), time(32), cond(256)] (and mirror for CFG unconditional branch)
     this.offFlowIn = alloc(GENOME_DIM + timeDim + condDim);
     this.offTimeEmb = this.offFlowIn + GENOME_DIM;
     this.offFlowCond = this.offTimeEmb + timeDim;
+
+    this.offFlowInUncond = alloc(GENOME_DIM + timeDim + condDim);
+    this.offTimeEmbUncond = this.offFlowInUncond + GENOME_DIM;
+    this.offFlowCondUncond = this.offTimeEmbUncond + timeDim;
 
     this.offFlowH = alloc(flowDim);
     this.offFlowTmp1 = alloc(flowDim);
     this.offFlowTmp2 = alloc(flowDim);
     this.offVel = alloc(GENOME_DIM);
+    this.offVelUncond = alloc(GENOME_DIM);
     this.offOutPacked = alloc(GENOME_DIM * 2); // [zMixed(26), gate(26)]
 
     const align4 = (n: number) => (n + 3) & ~3;
@@ -643,7 +665,8 @@ export class WebGpuCambiumEngine {
     tokenIds: number[],
     zCurr: Float32Array,
     noise: Float32Array,
-    steps = this.fm.meta.defaultSteps
+    steps = this.fm.meta.defaultSteps,
+    guidanceScale = this.fm.meta.defaultGuidanceScale ?? 1.0
   ): Promise<{ zOut: Float32Array; gate: Float32Array; embedding: Float32Array }> {
     const { hiddenSize: H, numHeads: NH, intermediateSize: FFN, numLayers: NL, layerNormEps: BERT_EPS } =
       this.mm.meta;
@@ -651,6 +674,7 @@ export class WebGpuCambiumEngine {
     const headDim = H / NH;
     const T = Math.min(tokenIds.length, this.mm.meta.maxSeqLen);
     const FLOW_EPS = 1e-5;
+    const useCfg = Math.abs(guidanceScale - 1.0) > 1e-4;
 
     // Upload tiny dynamic inputs: token IDs, zCurr, and initial noise x_0
     const idsU32 = new Uint32Array(this.mm.meta.maxSeqLen);
@@ -658,6 +682,10 @@ export class WebGpuCambiumEngine {
     this.device.queue.writeBuffer(this.tokenIdsBuf, 0, idsU32);
     this.device.queue.writeBuffer(this.arenaBuf, this.offZCurr * 4, zCurr);
     this.device.queue.writeBuffer(this.arenaBuf, this.offFlowIn * 4, noise);
+    if (useCfg) {
+      this.device.queue.writeBuffer(this.arenaBuf, this.offUncondZCurr * 4, zCurr);
+      this.device.queue.writeBuffer(this.arenaBuf, this.offFlowInUncond * 4, noise);
+    }
 
     // Queue all compute dispatches into our dynamic uniform ring buffer
     const ops: Array<{ pipe: GPUComputePipeline; slot: number; gx: number; gy: number }> = [];
@@ -712,32 +740,46 @@ export class WebGpuCambiumEngine {
     pushOp(this.pLinearF32, ceil64(cond_dim), 1, [this.offCondIn, this.offCond1, H + GENOME_DIM, cond_dim, this.fw('cond_fc1.weight'), this.fw('cond_fc1.bias'), 0, 0]);
     pushOp(this.pFlowLn, 1, 1, [this.offCond1, this.offCond1, cond_dim, this.fw('cond_norm1.weight'), this.fw('cond_norm1.bias'), 1, 0, 0], [FLOW_EPS, 0, 0, 0]);
     pushOp(this.pLinearF32, ceil64(cond_dim), 1, [this.offCond1, this.offCond, cond_dim, cond_dim, this.fw('cond_fc2.weight'), this.fw('cond_fc2.bias'), 0, 0]);
-    // Write final cond directly into BOTH offCond (for gate) and offFlowCond (inside flowIn)!
+    // Write final cond directly into offFlowCond (inside flowIn)!
     pushOp(this.pFlowLn, 1, 1, [this.offCond, this.offFlowCond, cond_dim, this.fw('cond_norm2.weight'), this.fw('cond_norm2.bias'), 1, 0, 0], [FLOW_EPS, 0, 0, 0]);
+
+    if (useCfg) {
+      // Unconditional conditioning branch [zeros(384), zCurr(26)] -> offFlowCondUncond
+      pushOp(this.pLinearF32, ceil64(cond_dim), 1, [this.offUncondIn, this.offCond1, H + GENOME_DIM, cond_dim, this.fw('cond_fc1.weight'), this.fw('cond_fc1.bias'), 0, 0]);
+      pushOp(this.pFlowLn, 1, 1, [this.offCond1, this.offCond1, cond_dim, this.fw('cond_norm1.weight'), this.fw('cond_norm1.bias'), 1, 0, 0], [FLOW_EPS, 0, 0, 0]);
+      pushOp(this.pLinearF32, ceil64(cond_dim), 1, [this.offCond1, this.offCond, cond_dim, cond_dim, this.fw('cond_fc2.weight'), this.fw('cond_fc2.bias'), 0, 0]);
+      pushOp(this.pFlowLn, 1, 1, [this.offCond, this.offFlowCondUncond, cond_dim, this.fw('cond_norm2.weight'), this.fw('cond_norm2.bias'), 1, 0, 0], [FLOW_EPS, 0, 0, 0]);
+    }
 
     // --- 3. Preservation Gate Head ---
     pushOp(this.pLinearF32, ceil64(cond_dim), 1, [this.offFlowCond, this.offGateHid, cond_dim, cond_dim, this.fw('gate_fc1.weight'), this.fw('gate_fc1.bias'), 0, 0]);
     pushOp(this.pFlowLn, 1, 1, [this.offGateHid, this.offGateHid, cond_dim, this.fw('gate_norm.weight'), this.fw('gate_norm.bias'), 1, 0, 0], [FLOW_EPS, 0, 0, 0]);
     pushOp(this.pLinearF32, ceil64(GENOME_DIM), 1, [this.offGateHid, this.offGateLogits, cond_dim, GENOME_DIM, this.fw('gate_out.weight'), this.fw('gate_out.bias'), 0, 0]);
 
-    // --- 4. Conditional Flow Matching ODE (Euler steps) ---
+    // --- 4. Conditional Flow Matching ODE (Euler steps + optional CFG) ---
     const flowInDim = GENOME_DIM + time_dim + cond_dim;
     const dt = 1.0 / steps;
-    for (let step = 0; step < steps; step++) {
-      // Write sinusoidal time_emb(step * dt) into offTimeEmb
-      pushOp(this.pFlowMisc, 1, 1, [0, this.offTimeEmb, time_dim, 0, 0, 0, 0, 0], [step * dt, 0, 0, 0]);
-      // flow_in + SiLU
-      pushOp(this.pLinearF32, ceil64(flow_dim), 1, [this.offFlowIn, this.offFlowH, flowInDim, flow_dim, this.fw('flow_in.weight'), this.fw('flow_in.bias'), 1, 0]);
-      // Residual blocks
+    const emitVelocityPass = (inOff: number, outVelOff: number) => {
+      pushOp(this.pLinearF32, ceil64(flow_dim), 1, [inOff, this.offFlowH, flowInDim, flow_dim, this.fw('flow_in.weight'), this.fw('flow_in.bias'), 1, 0]);
       for (let b = 0; b < num_blocks; b++) {
         pushOp(this.pFlowLn, 1, 1, [this.offFlowH, this.offFlowTmp1, flow_dim, this.fw(`blocks.${b}.norm.weight`), this.fw(`blocks.${b}.norm.bias`), 0, 0, 0], [FLOW_EPS, 0, 0, 0]);
         pushOp(this.pLinearF32, ceil64(flow_dim), 1, [this.offFlowTmp1, this.offFlowTmp2, flow_dim, flow_dim, this.fw(`blocks.${b}.fc1.weight`), this.fw(`blocks.${b}.fc1.bias`), 1, 0]);
         pushOp(this.pLinearF32, ceil64(flow_dim), 1, [this.offFlowTmp2, this.offFlowH, flow_dim, flow_dim, this.fw(`blocks.${b}.fc2.weight`), this.fw(`blocks.${b}.fc2.bias`), 2, 0]);
       }
-      // flow_norm -> flow_out -> euler update on offFlowIn[0..26]
       pushOp(this.pFlowLn, 1, 1, [this.offFlowH, this.offFlowH, flow_dim, this.fw('flow_norm.weight'), this.fw('flow_norm.bias'), 0, 0, 0], [FLOW_EPS, 0, 0, 0]);
-      pushOp(this.pLinearF32, ceil64(GENOME_DIM), 1, [this.offFlowH, this.offVel, flow_dim, GENOME_DIM, this.fw('flow_out.weight'), this.fw('flow_out.bias'), 0, 0]);
-      pushOp(this.pFlowMisc, 1, 1, [1, this.offFlowIn, this.offVel, GENOME_DIM, 0, 0, 0, 0], [dt, 0, 0, 0]);
+      pushOp(this.pLinearF32, ceil64(GENOME_DIM), 1, [this.offFlowH, outVelOff, flow_dim, GENOME_DIM, this.fw('flow_out.weight'), this.fw('flow_out.bias'), 0, 0]);
+    };
+
+    for (let step = 0; step < steps; step++) {
+      pushOp(this.pFlowMisc, 1, 1, [0, this.offTimeEmb, time_dim, 0, 0, 0, 0, 0], [step * dt, 0, 0, 0]);
+      emitVelocityPass(this.offFlowIn, this.offVel);
+      if (useCfg) {
+        pushOp(this.pFlowMisc, 1, 1, [0, this.offTimeEmbUncond, time_dim, 0, 0, 0, 0, 0], [step * dt, 0, 0, 0]);
+        emitVelocityPass(this.offFlowInUncond, this.offVelUncond);
+        pushOp(this.pFlowMisc, 1, 1, [3, this.offFlowIn, this.offFlowInUncond, this.offVel, this.offVelUncond, GENOME_DIM, 0, 0], [dt, guidanceScale, 0, 0]);
+      } else {
+        pushOp(this.pFlowMisc, 1, 1, [1, this.offFlowIn, this.offVel, GENOME_DIM, 0, 0, 0, 0], [dt, 0, 0, 0]);
+      }
     }
 
     // --- 5. Final Gated Mix into offOutPacked [zMixed(26), gate(26)] ---

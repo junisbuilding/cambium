@@ -270,28 +270,36 @@ export class CpuCambiumEngine {
     textEmb: Float32Array,
     zCurr: Float32Array,
     noise: Float32Array,
-    steps = this.fm.meta.defaultSteps
+    steps = this.fm.meta.defaultSteps,
+    guidanceScale = this.fm.meta.defaultGuidanceScale ?? 1.0
   ): { zOut: Float32Array; gate: Float32Array } {
     const { emb_dim, genome_dim, cond_dim, flow_dim, time_dim, num_blocks, gateSharpness } =
       this.fm.meta;
     const LN_EPS = 1e-5;
+    const useCfg = Math.abs(guidanceScale - 1.0) > 1e-4;
 
-    // 1. Conditioning encoder
-    const condIn = new Float32Array(emb_dim + genome_dim);
-    condIn.set(textEmb, 0);
-    condIn.set(zCurr, emb_dim);
+    const encodeCond = (embVec: Float32Array | null): Float32Array => {
+      const condIn = new Float32Array(emb_dim + genome_dim);
+      if (embVec) condIn.set(embVec, 0);
+      condIn.set(zCurr, emb_dim);
 
-    const cond1 = new Float32Array(cond_dim);
-    linearF32Vec(condIn, emb_dim + genome_dim, cond_dim, sliceF32(this.fb, this.fm, 'cond_fc1.weight'), sliceF32(this.fb, this.fm, 'cond_fc1.bias'), cond1);
-    layerNormInPlace(cond1, 0, cond_dim, sliceF32(this.fb, this.fm, 'cond_norm1.weight'), sliceF32(this.fb, this.fm, 'cond_norm1.bias'), LN_EPS);
-    for (let i = 0; i < cond_dim; i++) cond1[i] = silu(cond1[i]);
+      const cond1 = new Float32Array(cond_dim);
+      linearF32Vec(condIn, emb_dim + genome_dim, cond_dim, sliceF32(this.fb, this.fm, 'cond_fc1.weight'), sliceF32(this.fb, this.fm, 'cond_fc1.bias'), cond1);
+      layerNormInPlace(cond1, 0, cond_dim, sliceF32(this.fb, this.fm, 'cond_norm1.weight'), sliceF32(this.fb, this.fm, 'cond_norm1.bias'), LN_EPS);
+      for (let i = 0; i < cond_dim; i++) cond1[i] = silu(cond1[i]);
 
-    const cond = new Float32Array(cond_dim);
-    linearF32Vec(cond1, cond_dim, cond_dim, sliceF32(this.fb, this.fm, 'cond_fc2.weight'), sliceF32(this.fb, this.fm, 'cond_fc2.bias'), cond);
-    layerNormInPlace(cond, 0, cond_dim, sliceF32(this.fb, this.fm, 'cond_norm2.weight'), sliceF32(this.fb, this.fm, 'cond_norm2.bias'), LN_EPS);
-    for (let i = 0; i < cond_dim; i++) cond[i] = silu(cond[i]);
+      const out = new Float32Array(cond_dim);
+      linearF32Vec(cond1, cond_dim, cond_dim, sliceF32(this.fb, this.fm, 'cond_fc2.weight'), sliceF32(this.fb, this.fm, 'cond_fc2.bias'), out);
+      layerNormInPlace(out, 0, cond_dim, sliceF32(this.fb, this.fm, 'cond_norm2.weight'), sliceF32(this.fb, this.fm, 'cond_norm2.bias'), LN_EPS);
+      for (let i = 0; i < cond_dim; i++) out[i] = silu(out[i]);
+      return out;
+    };
 
-    // 2. Preservation gate head
+    // 1. Conditioning encoder (conditional + optional unconditional for CFG)
+    const cond = encodeCond(textEmb);
+    const condUncond = useCfg ? encodeCond(null) : null;
+
+    // 2. Preservation gate head (always conditioned on real prompt)
     const gHid = new Float32Array(cond_dim);
     linearF32Vec(cond, cond_dim, cond_dim, sliceF32(this.fb, this.fm, 'gate_fc1.weight'), sliceF32(this.fb, this.fm, 'gate_fc1.bias'), gHid);
     layerNormInPlace(gHid, 0, cond_dim, sliceF32(this.fb, this.fm, 'gate_norm.weight'), sliceF32(this.fb, this.fm, 'gate_norm.bias'), LN_EPS);
@@ -308,19 +316,19 @@ export class CpuCambiumEngine {
       gate[i] = g;
     }
 
-    // 3. Flow velocity ODE integration (Euler)
+    // 3. Flow velocity ODE integration (Euler + optional CFG)
     const x = new Float32Array(noise);
     const flowInVec = new Float32Array(genome_dim + time_dim + cond_dim);
-    flowInVec.set(cond, genome_dim + time_dim);
     const h = new Float32Array(flow_dim);
     const tmp = new Float32Array(flow_dim);
     const tmp2 = new Float32Array(flow_dim);
-    const vel = new Float32Array(genome_dim);
+    const velCond = new Float32Array(genome_dim);
+    const velUncond = new Float32Array(genome_dim);
 
-    const dt = 1.0 / steps;
-    for (let step = 0; step < steps; step++) {
+    const evalVelocity = (condVec: Float32Array, timeEmb: Float32Array, outVel: Float32Array): void => {
       flowInVec.set(x, 0);
-      flowInVec.set(sinusoidalTimeEmb(step * dt, time_dim), genome_dim);
+      flowInVec.set(timeEmb, genome_dim);
+      flowInVec.set(condVec, genome_dim + time_dim);
 
       linearF32Vec(flowInVec, flowInVec.length, flow_dim, sliceF32(this.fb, this.fm, 'flow_in.weight'), sliceF32(this.fb, this.fm, 'flow_in.bias'), h);
       for (let i = 0; i < flow_dim; i++) h[i] = silu(h[i]);
@@ -335,10 +343,23 @@ export class CpuCambiumEngine {
       }
 
       layerNormInPlace(h, 0, flow_dim, sliceF32(this.fb, this.fm, 'flow_norm.weight'), sliceF32(this.fb, this.fm, 'flow_norm.bias'), LN_EPS);
-      linearF32Vec(h, flow_dim, genome_dim, sliceF32(this.fb, this.fm, 'flow_out.weight'), sliceF32(this.fb, this.fm, 'flow_out.bias'), vel);
+      linearF32Vec(h, flow_dim, genome_dim, sliceF32(this.fb, this.fm, 'flow_out.weight'), sliceF32(this.fb, this.fm, 'flow_out.bias'), outVel);
+    };
 
-      for (let i = 0; i < genome_dim; i++) {
-        x[i] += dt * vel[i];
+    const dt = 1.0 / steps;
+    for (let step = 0; step < steps; step++) {
+      const tEmb = sinusoidalTimeEmb(step * dt, time_dim);
+      evalVelocity(cond, tEmb, velCond);
+      if (useCfg && condUncond) {
+        evalVelocity(condUncond, tEmb, velUncond);
+        for (let i = 0; i < genome_dim; i++) {
+          const v = velUncond[i] + guidanceScale * (velCond[i] - velUncond[i]);
+          x[i] += dt * v;
+        }
+      } else {
+        for (let i = 0; i < genome_dim; i++) {
+          x[i] += dt * velCond[i];
+        }
       }
     }
 

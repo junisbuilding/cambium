@@ -8,12 +8,15 @@
     "num_blocks": 4,
     "defaultSteps": 12,
     "gateSharpness": 1.5,
+    "defaultGuidanceScale": 1.5,
     "valMetrics": {
-      "val_gate_acc": 0.9959,
-      "val_abs_mae": 0.0809,
-      "val_nudge_target_mae": 0.1474,
-      "val_nudge_preserve_mae": 0.00185
-    }
+      "val_gate_acc": 0.9983,
+      "val_abs_mae": 0.1113,
+      "val_nudge_target_mae": 0.1372,
+      "val_nudge_preserve_mae": 0.00078,
+      "val_ref_cosine": 0.9698
+    },
+    "contentHash": "d6a7733b0e7e"
   },
   "byteLength": 6250192,
   "tensors": {
