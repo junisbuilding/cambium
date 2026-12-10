@@ -327,14 +327,21 @@ export class LensFigureController {
     // Tactile hover readout over every individual gate bar
     const hoverReadout = this.root.querySelector<HTMLElement>('#lf-gate-hover');
     const barWraps = this.root.querySelectorAll<HTMLElement>('.lf-gbar-wrap');
+    const hoveredDims = new Set<string>();
     barWraps.forEach((el) => {
       el.addEventListener('pointerenter', () => {
         if (!hoverReadout) return;
-        const dim = el.dataset.dim;
+        const dim = el.dataset.dim ?? '';
         const val = Number(el.dataset.val ?? 1);
         hoverReadout.textContent = gate
           ? `${dim} · gate ${val.toFixed(2)} (${val > 0.35 ? 'open' : 'locked'})`
           : `${dim} · preset`;
+        if (dim) {
+          hoveredDims.add(dim);
+          if (hoveredDims.size === 3) {
+            this.onInteract?.('ml');
+          }
+        }
       });
       el.addEventListener('click', () => {
         this.onInteract?.('ml');

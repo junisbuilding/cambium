@@ -1295,6 +1295,33 @@ body {
   text-decoration-color: color-mix(in oklch, var(--accent) 55%, transparent);
 }
 
+.inline-prompt {
+  display: inline;
+  padding: 0 0.08em;
+  margin: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  font: inherit;
+  font-variation-settings: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  color: var(--ink);
+  cursor: pointer;
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--secondary);
+  text-decoration-thickness: 1.3px;
+  text-underline-offset: 0.2em;
+  transition: color 140ms ease, background 140ms ease;
+}
+
+.inline-prompt:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+  text-decoration-style: solid;
+}
+
 .st-body {
   display: none;
   color: var(--ink-muted);

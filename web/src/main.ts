@@ -73,7 +73,7 @@ function mountApp(): void {
           <h1 class="manifesto-title">Interfaces that grow with intent.</h1>
           <p class="manifesto-epigraph">
             Cambium is a small exploration of pages that reinvent themselves in realtime.
-            Try modifying the UI through a <button type="button" class="st-trigger" id="focus-prompt-inline" title="Jump to the style prompt">plaintext prompt</button> or presets in the card below. 
+            Try modifying the UI through a <button type="button" class="st-trigger" id="focus-prompt-inline" title="Jump to the style prompt">plaintext prompt</button> or <button type="button" class="st-trigger" id="cycle-preset-inline" title="Try the next preset">presets</button> in the card below. 
             Rather than generating fresh markup, prompts steer
             <button type="button" class="st-trigger" id="open-tokens-inline" title="Open the 26-token Inspector"><span class="lex-phrase" data-balanced="26 continuous design tokens" data-design="26 color, type, and rhythm tokens" data-ml="a 26-number design vector">26 continuous design tokens</span></button>
             through
@@ -136,7 +136,7 @@ function mountApp(): void {
             <p class="thesis-body">
               Because the decision head is small enough to train in about a minute, the next step is
               letting a reader
-              <button type="button" class="st-trigger" data-st-id="dialect-design" data-track="design" aria-expanded="false"><span class="lex-phrase" data-balanced="nudge the model itself" data-design="teach the system your design vocabulary" data-ml="steer a personal layer on top of the model">nudge the model itself</span></button><span class="st-body" data-st-body="dialect-design" data-open="false"> (type “editorial”, dial back the corner radius or title weight in the Inspector, and save that preference so future prompts like “magazine” or “monograph” already lean toward your personal taste)</span>
+              <button type="button" class="st-trigger" data-st-id="dialect-design" data-track="design" aria-expanded="false"><span class="lex-phrase" data-balanced="nudge the model itself" data-design="teach the system your design vocabulary" data-ml="steer a personal layer on top of the model">nudge the model itself</span></button><span class="st-body" data-st-body="dialect-design" data-open="false"> (type <button type="button" class="inline-prompt" data-run-prompt="editorial" title="Run prompt: editorial">“editorial”</button>, dial back the corner radius or title weight in <button type="button" class="inline-prompt" data-open-inspector="genome" title="Open Tokens (26)">the Inspector</button>, and save that preference so future prompts like <button type="button" class="inline-prompt" data-run-prompt="magazine" title="Run prompt: magazine">“magazine”</button> or <button type="button" class="inline-prompt" data-run-prompt="monograph" title="Run prompt: monograph">“monograph”</button> already lean toward your personal taste)</span>
               rather than settling for fixed weights. Keeping the base model frozen and adapting
               <button type="button" class="st-trigger" data-st-id="adapter-ml" data-track="ml" aria-expanded="false">a tiny personal layer in-browser</button><span class="st-body" data-st-body="adapter-ml" data-open="false"> (keeping the base model fixed while layering a tiny personal memory on top—matching nearby prompts in embedding space or fitting a lightweight adapter right in the browser—so edits apply instantly, stay undoable, never break unrelated styles, and export as a small shareable file)</span>
               would turn a shared prototype into a visual dialect that evolves alongside its author.
@@ -201,6 +201,7 @@ function mountApp(): void {
   const openTokensInline = document.getElementById('open-tokens-inline') as HTMLButtonElement;
   const openModelInline = document.getElementById('open-model-inline') as HTMLButtonElement;
   const focusPromptInline = document.getElementById('focus-prompt-inline') as HTMLButtonElement;
+  const cyclePresetInline = document.getElementById('cycle-preset-inline') as HTMLButtonElement;
   const inspectorEl = document.getElementById('inspector')!;
 
   const initialAnchor = GOLDEN_ANCHORS[0];
@@ -266,9 +267,9 @@ function mountApp(): void {
 
   const lensFigure = new LensFigureController(lensFigureEl, (kind) => {
     if (kind === 'design') {
-      stretchtext.applySalience(salience.observeToolInteraction('compare'), false);
+      stretchtext.applySalience(salience.observePassive('lens-glyph', 'design', 'Explored variable font specimen', 0.1, 2), false);
     } else {
-      stretchtext.applySalience(salience.observeToolInteraction('reroll'), false);
+      stretchtext.applySalience(salience.observePassive('lens-gate', 'ml', 'Inspected per-dimension gating', 0.12, 2), false);
     }
   });
 
@@ -346,7 +347,8 @@ function mountApp(): void {
     prev: CambiumGenome,
     next: CambiumGenome,
     nextLabel: string,
-    gate?: Float32Array | null
+    gate?: Float32Array | null,
+    anchorEl?: HTMLElement | null
   ) => {
     prevStateLabel = currentStateLabel;
     currentStateLabel = nextLabel;
@@ -365,8 +367,15 @@ function mountApp(): void {
     document.documentElement.style.setProperty('--morph-easing', targetMeta.cssVars['--morph-easing']);
 
     runViewTransition(() => {
+      const beforeTop = anchorEl ? anchorEl.getBoundingClientRect().top : null;
       applyThemeDom(settledTargetGenome);
       refreshLensFigure();
+      if (anchorEl && beforeTop !== null) {
+        const afterTop = anchorEl.getBoundingClientRect().top;
+        if (Math.abs(afterTop - beforeTop) > 0.5) {
+          window.scrollBy(0, afterTop - beforeTop);
+        }
+      }
     });
     spring.animateTo(settledTargetGenome);
 
@@ -423,7 +432,11 @@ function mountApp(): void {
     renderRings();
   };
 
-  const selectAnchor = (anchor: GoldenAnchor, respectManualPolarity = false) => {
+  const selectAnchor = (
+    anchor: GoldenAnchor,
+    respectManualPolarity = false,
+    anchorEl?: HTMLElement | null
+  ) => {
     const before = cloneGenome(settledTargetGenome);
     activeAnchorIdx = GOLDEN_ANCHORS.findIndex((a) => a.id === anchor.id);
     const target = cloneGenome(anchor.genome);
@@ -443,11 +456,15 @@ function mountApp(): void {
     activeStateLabel.textContent = label;
     statusDetail.textContent = label;
     inspector.setActiveAnchor(anchor.id);
-    commitTransition(before, target, label, null);
+    commitTransition(before, target, label, null, anchorEl);
     pushRing(label, target);
   };
 
-  const submitPrompt = async (text: string, isReroll = false) => {
+  const submitPrompt = async (
+    text: string,
+    isReroll = false,
+    anchorEl?: HTMLElement | null
+  ) => {
     const clean = text.trim();
     if (!clean) return;
 
@@ -482,7 +499,7 @@ function mountApp(): void {
         if (res.gate[0] > 0.35) {
           manualPolarityOverride = null;
         }
-        const diff = commitTransition(base, res.genome, ringLabel, res.gate);
+        const diff = commitTransition(base, res.genome, ringLabel, res.gate, anchorEl);
         const topLabels = diff.topShifts.slice(0, 3).map((s) => s.label);
         statusDetail.textContent = topLabels.length > 0 ? topLabels.join(', ') : 'Minimal change';
         const backendTag = res.backend === 'webgpu' ? 'local GPU' : 'local CPU';
@@ -495,14 +512,17 @@ function mountApp(): void {
     }
 
     const preview = interpretPromptPreview(clean, base, variationCounter);
-    const diff = commitTransition(base, preview.genome, ringLabel, null);
+    const diff = commitTransition(base, preview.genome, ringLabel, null, anchorEl);
     const topLabels = diff.topShifts.slice(0, 3).map((s) => s.label);
     statusDetail.textContent = topLabels.length > 0 ? topLabels.join(', ') : preview.summary;
     pushRing(ringLabel, preview.genome);
   };
 
   inspector = new InspectorController(inspectorEl, {
-    onSelectAnchor: (anchor) => selectAnchor(anchor),
+    onSelectAnchor: (anchor) => {
+      selectAnchor(anchor);
+      stretchtext.applySalience(salience.observePassive('preset-browse', 'design', 'Explored visual presets', 0.08, 3), false);
+    },
     onManualGenomeEdit: (edited) => {
       activeViewTransition?.skipTransition();
       currentStateLabel = 'Custom';
@@ -532,6 +552,12 @@ function mountApp(): void {
         stretchtext.applySalience(salience.observeAction('design', 'Inspected Tokens tab', 0.16), false);
       }
     },
+    onInspectGate: () => {
+      stretchtext.applySalience(salience.observePassive('inspector-gate', 'ml', 'Inspected per-dimension gating', 0.12, 2), false);
+    },
+    onCopyTokens: () => {
+      stretchtext.applySalience(salience.observePassive('copy-tokens', 'design', 'Copied 26-token JSON', 0.12, 1), false);
+    },
   });
 
   inspectorToggle.addEventListener('click', () => {
@@ -546,6 +572,39 @@ function mountApp(): void {
       promptForm.classList.remove('prompt-pulse');
       void promptForm.offsetWidth;
       promptForm.classList.add('prompt-pulse');
+    });
+  });
+
+  cyclePresetInline.addEventListener('click', () => {
+    const nextIdx = (activeAnchorIdx + 1) % GOLDEN_ANCHORS.length;
+    selectAnchor(GOLDEN_ANCHORS[nextIdx], true, cyclePresetInline);
+    stretchtext.applySalience(
+      salience.observePassive('preset-browse', 'design', 'Explored visual presets', 0.08, 3),
+      false,
+      cyclePresetInline.getBoundingClientRect().top
+    );
+  });
+
+  // Wire clickable inline example prompts and inspector links inside prose (scroll-anchored under cursor)
+  manifestoWrap.querySelectorAll<HTMLButtonElement>('.inline-prompt[data-run-prompt]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const promptText = btn.dataset.runPrompt;
+      if (!promptText) return;
+      void submitPrompt(promptText, false, btn);
+    });
+  });
+
+  manifestoWrap.querySelectorAll<HTMLButtonElement>('.inline-prompt[data-open-inspector]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tab = (btn.dataset.openInspector as 'anchors' | 'genome' | 'model') || 'genome';
+      inspectorOpen = true;
+      inspector.setOpen(true, tab);
+      inspectorToggle.setAttribute('aria-expanded', 'true');
+      stretchtext.applySalience(
+        salience.observeAction(tab === 'model' ? 'ml' : 'design', 'Opened Inspector from prose', 0.18),
+        false,
+        btn.getBoundingClientRect().top
+      );
     });
   });
 
@@ -588,12 +647,13 @@ function mountApp(): void {
 
   cycleAnchorBtn.addEventListener('click', () => {
     const nextIdx = (activeAnchorIdx + 1) % GOLDEN_ANCHORS.length;
-    selectAnchor(GOLDEN_ANCHORS[nextIdx], true);
+    selectAnchor(GOLDEN_ANCHORS[nextIdx], true, cycleAnchorBtn);
+    stretchtext.applySalience(salience.observePassive('preset-browse', 'design', 'Explored visual presets', 0.08, 3), false);
   });
 
   resetAnchorBtn.addEventListener('click', () => {
     manualPolarityOverride = null;
-    selectAnchor(GOLDEN_ANCHORS[0], false);
+    selectAnchor(GOLDEN_ANCHORS[0], false, resetAnchorBtn);
   });
 
   const flipPolarity = () => {
@@ -610,6 +670,7 @@ function mountApp(): void {
     inspector.setActiveAnchor(null);
     commitTransition(cur, next, label, null);
     pushRing(label, next);
+    stretchtext.applySalience(salience.observePassive('polarity-toggle', 'design', 'Tested light/dark polarity', 0.08, 1), false);
   };
 
   polarityToggleWrap.addEventListener('click', flipPolarity);
@@ -625,7 +686,7 @@ function mountApp(): void {
     chip.type = 'button';
     chip.className = 'nudge-chip';
     chip.textContent = nudge;
-    chip.addEventListener('click', () => void submitPrompt(nudge, false));
+    chip.addEventListener('click', () => void submitPrompt(nudge, false, chip));
     nudgeRow.appendChild(chip);
   }
 

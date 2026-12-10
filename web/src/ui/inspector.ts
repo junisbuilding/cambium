@@ -117,6 +117,8 @@ export interface InspectorCallbacks {
   onClose: () => void;
   getTargetGenome: () => CambiumGenome;
   onTabChange?: (tab: InspectorTab) => void;
+  onInspectGate?: () => void;
+  onCopyTokens?: () => void;
 }
 
 const GATE_GROUPS: Array<{ label: string; start: number; end: number }> = [
@@ -280,14 +282,21 @@ export class InspectorController {
     `;
 
     const noteEl = this.modelBody.querySelector<HTMLElement>('#insp-gate-note');
+    const hoveredDims = new Set<string>();
     this.modelBody.querySelectorAll<HTMLElement>('.lf-gbar-wrap').forEach((el) => {
       el.addEventListener('pointerenter', () => {
         if (!noteEl) return;
-        const dim = el.dataset.dim;
+        const dim = el.dataset.dim ?? '';
         const val = Number(el.dataset.val ?? 1);
         noteEl.textContent = gate
           ? `${dim} · gate ${val.toFixed(2)} (${val > 0.35 ? 'changed' : 'held steady'})`
           : `${dim} · preset`;
+        if (dim) {
+          hoveredDims.add(dim);
+          if (hoveredDims.size === 3) {
+            this.cb.onInspectGate?.();
+          }
+        }
       });
     });
     this.modelBody.querySelector('.lf-gate-grid')?.addEventListener('pointerleave', () => {
@@ -425,6 +434,7 @@ export class InspectorController {
       const payload = JSON.stringify(g, null, 2);
       try {
         await navigator.clipboard.writeText(payload);
+        this.cb.onCopyTokens?.();
         copyBtn.textContent = 'Copied 26-token JSON';
         setTimeout(() => (copyBtn.textContent = 'Copy Token JSON'), 1600);
       } catch {

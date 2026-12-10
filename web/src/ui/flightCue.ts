@@ -1,9 +1,9 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /**
- * Launches a small minimalist paper dart along a curved Bézier arc from `fromEl`
- * down to the left edge of `toEl`, trailing a faint fading ink filament so the
- * reader's eye follows naturally from prose to the floating prompt input.
+ * Launches a small minimalist paper dart along a playfully varied curved Bézier arc
+ * from `fromEl` down to the left edge of `toEl`, trailing a faint fading ink filament
+ * so the reader's eye follows naturally from prose to the floating prompt input.
  */
 export function flyPromptCue(
   fromEl: HTMLElement,
@@ -26,26 +26,30 @@ export function flyPromptCue(
   const x2 = toRect.left + 22;
   const y2 = toRect.top + toRect.height * 0.5;
 
-  // Graceful outward swoop so the flight reads cleanly over the prose
-  const dx = x2 - x0;
   const dy = y2 - y0;
-  const sway = dx >= 0 ? -Math.min(110, Math.abs(dy) * 0.28 + 38) : Math.min(110, Math.abs(dy) * 0.28 + 38);
-  const cx = (x0 + x2) * 0.5 + sway;
-  const cy = y0 + dy * 0.42;
+  const side = Math.random() < 0.5 ? -1 : 1;
+  const amp = 52 + Math.random() * Math.min(105, Math.abs(dy) * 0.32 + 45);
+  const useSCurve = Math.random() < 0.35;
+
+  // Cubic Bézier gives both clean single-sided arcs (left or right) and occasional gentle S-swoops
+  const c1x = x0 + side * amp;
+  const c1y = y0 + dy * (0.24 + Math.random() * 0.16);
+  const c2x = useSCurve
+    ? x2 - side * (amp * (0.45 + Math.random() * 0.3))
+    : (x0 + x2) * 0.5 + side * (amp * (0.55 + Math.random() * 0.35));
+  const c2y = y0 + dy * (0.62 + Math.random() * 0.18);
 
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('class', 'flight-cue-overlay');
   svg.setAttribute('viewBox', `0 0 ${window.innerWidth} ${window.innerHeight}`);
   svg.setAttribute('aria-hidden', 'true');
 
-  // Delicate ink trail path
   const trail = document.createElementNS(SVG_NS, 'path');
-  const dAttr = `M ${x0.toFixed(1)} ${y0.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+  const dAttr = `M ${x0.toFixed(1)} ${y0.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
   trail.setAttribute('d', dAttr);
   trail.setAttribute('class', 'flight-cue-trail');
   svg.appendChild(trail);
 
-  // Crisp minimalist folded paper dart (pointing along +X at 0deg)
   const dart = document.createElementNS(SVG_NS, 'g');
   dart.setAttribute('class', 'flight-cue-dart');
   dart.innerHTML = `
@@ -59,7 +63,7 @@ export function flyPromptCue(
   trail.style.strokeDasharray = `${totalLen.toFixed(1)}`;
   trail.style.strokeDashoffset = `${totalLen.toFixed(1)}`;
 
-  const durationMs = 560;
+  const durationMs = 540 + Math.random() * 90;
   const start = performance.now();
   let arrived = false;
 
@@ -71,21 +75,41 @@ export function flyPromptCue(
     const t = easeInOutCubic(raw);
     const omt = 1 - t;
 
-    // Quadratic Bézier position + exact tangent angle
-    const x = omt * omt * x0 + 2 * omt * t * cx + t * t * x2;
-    const y = omt * omt * y0 + 2 * omt * t * cy + t * t * y2;
-    const tx = 2 * omt * (cx - x0) + 2 * t * (x2 - cx);
-    const ty = 2 * omt * (cy - y0) + 2 * t * (y2 - cy);
+    // Cubic Bézier position & exact derivative tangent
+    const x =
+      omt * omt * omt * x0 +
+      3 * omt * omt * t * c1x +
+      3 * omt * t * t * c2x +
+      t * t * t * x2;
+    const y =
+      omt * omt * omt * y0 +
+      3 * omt * omt * t * c1y +
+      3 * omt * t * t * c2y +
+      t * t * t * y2;
+    const tx =
+      3 * omt * omt * (c1x - x0) +
+      6 * omt * t * (c2x - c1x) +
+      3 * t * t * (x2 - c2x);
+    const ty =
+      3 * omt * omt * (c1y - y0) +
+      6 * omt * t * (c2y - c1y) +
+      3 * t * t * (y2 - c2y);
     const angleDeg = (Math.atan2(ty, tx) * 180) / Math.PI;
 
-    // Subtle scale-in and gentle vanish into the input caret
-    const scale = raw < 0.14 ? 0.55 + (raw / 0.14) * 0.5 : raw > 0.84 ? 1.05 - ((raw - 0.84) / 0.16) * 0.65 : 1.05;
+    const scale =
+      raw < 0.14
+        ? 0.55 + (raw / 0.14) * 0.5
+        : raw > 0.84
+          ? 1.05 - ((raw - 0.84) / 0.16) * 0.65
+          : 1.05;
     const dartOpacity = raw > 0.86 ? (1 - raw) / 0.14 : 1;
 
-    dart.setAttribute('transform', `translate(${x.toFixed(1)}, ${y.toFixed(1)}) rotate(${angleDeg.toFixed(1)}) scale(${scale.toFixed(2)})`);
+    dart.setAttribute(
+      'transform',
+      `translate(${x.toFixed(1)}, ${y.toFixed(1)}) rotate(${angleDeg.toFixed(1)}) scale(${scale.toFixed(2)})`
+    );
     dart.style.opacity = dartOpacity.toFixed(3);
 
-    // Draw trail smoothly behind the dart, then dissolve it gently
     const drawOffset = totalLen * (1 - t);
     trail.style.strokeDashoffset = drawOffset.toFixed(1);
     trail.style.opacity = (raw < 0.65 ? 0.55 : 0.55 * (1 - (raw - 0.65) / 0.35)).toFixed(3);

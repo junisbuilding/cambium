@@ -42,4 +42,15 @@ describe('AudienceSalienceModel', () => {
     expect(model.shouldAutoExpand('ml')).toBe(true);
     expect(model.getSnapshot().inferredLabel).toBe('Leaning ML');
   });
+
+  it('caps passive exploration signals so repeated preset clicks stay balanced', () => {
+    const model = new AudienceSalienceModel();
+    for (let i = 0; i < 10; i++) {
+      model.observePassive('preset-browse', 'design', 'Explored visual presets', 0.08, 3);
+    }
+    const snap = model.getSnapshot();
+    expect(snap.signalCount).toBe(3);
+    expect(snap.inferredLabel).toBe('Leaning Design');
+    expect(snap.design).toBeCloseTo(0.66, 2);
+  });
 });

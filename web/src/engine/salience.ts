@@ -30,6 +30,23 @@ export class AudienceSalienceModel {
   private lens: AudienceLens = 'auto';
   private signalCount = 0;
   private lastSignal = 'Neutral start';
+  private passiveCounts = new Map<string, number>();
+
+  /** Passive exploration signal with a per-key cap so repeated clicks stay balanced. */
+  public observePassive(
+    key: string,
+    track: AudienceTrack,
+    label: string,
+    strength = 0.08,
+    maxCount = 2
+  ): SalienceSnapshot {
+    const seen = this.passiveCounts.get(key) ?? 0;
+    if (seen >= maxCount) {
+      return this.getSnapshot();
+    }
+    this.passiveCounts.set(key, seen + 1);
+    return this.observeAction(track, label, strength);
+  }
 
   public getSnapshot(): SalienceSnapshot {
     let effectiveDesign = this.design;
