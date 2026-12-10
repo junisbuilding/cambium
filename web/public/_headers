@@ -1,0 +1,12 @@
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/models/*.bin
+  Cache-Control: public, max-age=31536000, immutable
+  Content-Type: application/octet-stream
+
+/models/vocab.json
+  Cache-Control: public, max-age=31536000, immutable
+
+/models/*_manifest.json
+  Cache-Control: public, max-age=86400
