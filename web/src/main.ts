@@ -11,6 +11,7 @@ import { AudienceSalienceModel } from './engine/salience';
 import { GenomeSpringEngine } from './engine/spring';
 import { CambiumInferenceEngine } from './ml/inference';
 import { WordPieceToken } from './ml/wordpiece';
+import { flyPromptCue } from './ui/flightCue';
 import { InspectorController } from './ui/inspector';
 import {
   EffectiveLensMode,
@@ -71,14 +72,12 @@ function mountApp(): void {
         <header class="manifesto-header" id="manifesto-header" data-align="left">
           <h1 class="manifesto-title">Interfaces that grow with intent.</h1>
           <p class="manifesto-epigraph">
-            Cambium is a small experiment in pages that restyle themselves from plain language.
+            Cambium is a small exploration of pages that reinvent themselves in realtime.
+            Try modifying the UI through a <button type="button" class="st-trigger" id="focus-prompt-inline" title="Jump to the style prompt">plaintext prompt</button> or presets in the card below. 
             Rather than generating fresh markup, prompts steer
-            <button type="button" class="st-trigger" data-st-id="tokens-design" data-track="design" aria-expanded="false"><span class="lex-phrase" data-balanced="26 continuous design tokens" data-design="26 color, type, and rhythm tokens" data-ml="a 26-number design vector">26 continuous design tokens</span></button><span class="st-body" data-st-body="tokens-design" data-open="false"> (color palettes that automatically stay readable against any background, variable fonts whose weight and character glide smoothly instead of snapping, corner shapes, column width, and transition physics)</span>
+            <button type="button" class="st-trigger" id="open-tokens-inline" title="Open the 26-token Inspector"><span class="lex-phrase" data-balanced="26 continuous design tokens" data-design="26 color, type, and rhythm tokens" data-ml="a 26-number design vector">26 continuous design tokens</span></button>
             through
-            <button type="button" class="st-trigger" data-st-id="model-ml" data-track="ml" aria-expanded="false"><span class="lex-phrase" data-balanced="a tiny model running locally in your browser" data-design="an instant local styling engine" data-ml="a small custom neural model running on your GPU">a tiny model running locally in your browser</span></button><span class="st-body" data-st-body="model-ml" data-open="false"> (a lightweight sentence-embedding model (all-MiniLM-L6-v2) paired with a tiny custom decision model trained from scratch, running directly on your device’s GPU in ~15 ms with no server calls)</span>.
-            Asking for <em>warmer</em> or <em>more spacious</em>
-            <span class="lex-phrase" data-balanced="nudges only what you meant" data-design="shifts only the targeted visual traits" data-ml="gates off untouched dimensions so they stay locked">nudges only what you meant</span>
-            while leaving the rest of the page intact.
+            <button type="button" class="st-trigger" id="open-model-inline" title="Inspect the local browser model"><span class="lex-phrase" data-balanced="a tiny model running locally in your browser" data-design="an instant local styling engine" data-ml="a small custom neural model running on your GPU">a tiny model running locally in your browser</span></button>.
           </p>
           <div class="ornament-divider" aria-hidden="true"></div>
         </header>
@@ -171,7 +170,7 @@ function mountApp(): void {
         </form>
         <div class="dock-status">
           <span id="status-detail">Cambium Botanical</span>
-          <span class="dock-status-badge" id="engine-badge-text">Loading local model…</span>
+          <button type="button" class="dock-status-badge dock-status-btn" id="engine-badge-text" title="Inspect the local model">Loading local model…</button>
         </div>
       </aside>
 
@@ -199,6 +198,9 @@ function mountApp(): void {
   const polarityToggleWrap = document.getElementById('polarity-toggle-wrap')!;
   const polarityToggle = document.getElementById('polarity-toggle')!;
   const inspectorToggle = document.getElementById('inspector-toggle') as HTMLButtonElement;
+  const openTokensInline = document.getElementById('open-tokens-inline') as HTMLButtonElement;
+  const openModelInline = document.getElementById('open-model-inline') as HTMLButtonElement;
+  const focusPromptInline = document.getElementById('focus-prompt-inline') as HTMLButtonElement;
   const inspectorEl = document.getElementById('inspector')!;
 
   const initialAnchor = GOLDEN_ANCHORS[0];
@@ -272,7 +274,16 @@ function mountApp(): void {
 
   const refreshLensFigure = (mode?: EffectiveLensMode) => {
     if (mode) currentLensMode = mode;
-    lensFigure.update(currentLensMode, buildTelemetry());
+    const telemetry = buildTelemetry();
+    lensFigure.update(currentLensMode, telemetry);
+    inspector?.syncModelTelemetry({
+      prompt: telemetry.prompt,
+      tokens: telemetry.tokens,
+      gate: telemetry.gate,
+      latencyMs: telemetry.latencyMs,
+      backend: telemetry.backend,
+      ready: neuralEngine !== null,
+    });
   };
 
   const stretchtext = new StretchtextController(manifestoWrap, lensBar, salience, {
@@ -514,12 +525,53 @@ function mountApp(): void {
       inspectorToggle.setAttribute('aria-expanded', 'false');
     },
     getTargetGenome: () => spring.getTarget(),
+    onTabChange: (tab) => {
+      if (tab === 'model') {
+        stretchtext.applySalience(salience.observeAction('ml', 'Inspected Model tab', 0.16), false);
+      } else if (tab === 'genome') {
+        stretchtext.applySalience(salience.observeAction('design', 'Inspected Tokens tab', 0.16), false);
+      }
+    },
   });
 
   inspectorToggle.addEventListener('click', () => {
     inspectorOpen = !inspectorOpen;
     inspector.setOpen(inspectorOpen);
     inspectorToggle.setAttribute('aria-expanded', String(inspectorOpen));
+  });
+
+  focusPromptInline.addEventListener('click', () => {
+    flyPromptCue(focusPromptInline, promptInput, () => {
+      promptInput.focus({ preventScroll: true });
+      promptForm.classList.remove('prompt-pulse');
+      void promptForm.offsetWidth;
+      promptForm.classList.add('prompt-pulse');
+    });
+  });
+
+  openTokensInline.addEventListener('click', () => {
+    inspectorOpen = true;
+    inspector.setOpen(true, 'genome');
+    inspectorToggle.setAttribute('aria-expanded', 'true');
+    const snap = salience.observeAction('design', 'Opened 26-token inspector');
+    stretchtext.applySalience(snap, false, openTokensInline.getBoundingClientRect().top);
+  });
+
+  const openModelInspector = (signalLabel: string, anchorTop?: number) => {
+    inspectorOpen = true;
+    inspector.setOpen(true, 'model');
+    inspectorToggle.setAttribute('aria-expanded', 'true');
+    refreshLensFigure();
+    const snap = salience.observeAction('ml', signalLabel);
+    stretchtext.applySalience(snap, false, anchorTop);
+  };
+
+  openModelInline.addEventListener('click', () => {
+    openModelInspector('Opened live model inspector', openModelInline.getBoundingClientRect().top);
+  });
+
+  engineBadgeText.addEventListener('click', () => {
+    openModelInspector('Clicked local model timing');
   });
 
   promptForm.addEventListener('submit', (e) => {

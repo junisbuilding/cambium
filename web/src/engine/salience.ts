@@ -108,6 +108,20 @@ export class AudienceSalienceModel {
     return this.getSnapshot();
   }
 
+  /** Explicit show-don't-tell action (e.g. clicking inline "26 continuous design tokens" -> Inspector). */
+  public observeAction(track: AudienceTrack, label: string, strength = 0.3): SalienceSnapshot {
+    this.signalCount += 1;
+    if (track === 'design') {
+      this.design = clamp(this.design + strength, 0, 1);
+      this.ml = clamp(this.ml - strength * 0.2, 0.1, 1);
+    } else {
+      this.ml = clamp(this.ml + strength, 0, 1);
+      this.design = clamp(this.design - strength * 0.2, 0.1, 1);
+    }
+    this.lastSignal = label;
+    return this.getSnapshot();
+  }
+
   /** Subtle behavioral signal from interacting with design sliders vs. model variations. */
   public observeToolInteraction(kind: 'slider' | 'reroll' | 'compare'): SalienceSnapshot {
     this.signalCount += 1;

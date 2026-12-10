@@ -1,12 +1,26 @@
 import { GOLDEN_ANCHORS, GoldenAnchor } from '../engine/anchors';
 import {
   CambiumGenome,
+  GENOME_DIM,
+  GENOME_KEYS,
   cloneGenome,
   degToUnit,
   getAccentHueDeg,
   getBgHueDeg,
 } from '../engine/genome';
 import { ResolvedTokens, resolveGenome } from '../engine/resolver';
+import { WordPieceToken } from '../ml/wordpiece';
+
+export type InspectorTab = 'anchors' | 'genome' | 'model';
+
+export interface ModelPanelTelemetry {
+  prompt: string;
+  tokens: WordPieceToken[];
+  gate: Float32Array | null;
+  latencyMs: number | null;
+  backend: 'webgpu' | 'cpu' | 'preview';
+  ready: boolean;
+}
 
 interface SliderDef {
   id: string;
@@ -102,11 +116,28 @@ export interface InspectorCallbacks {
   onManualGenomeEdit: (genome: CambiumGenome) => void;
   onClose: () => void;
   getTargetGenome: () => CambiumGenome;
+  onTabChange?: (tab: InspectorTab) => void;
+}
+
+const GATE_GROUPS: Array<{ label: string; start: number; end: number }> = [
+  { label: 'Color', start: 0, end: 11 },
+  { label: 'Type', start: 11, end: 17 },
+  { label: 'Geom', start: 17, end: 21 },
+  { label: 'Layout', start: 21, end: 24 },
+  { label: 'Motion', start: 24, end: 26 },
+];
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 export class InspectorController {
   private root: HTMLElement;
-  private tab: 'anchors' | 'genome' = 'anchors';
+  private tab: InspectorTab = 'anchors';
   private sliders = new Map<
     string,
     {
@@ -122,6 +153,7 @@ export class InspectorController {
   private metricMuted!: HTMLElement;
   private metricAccent!: HTMLElement;
   private metricBtn!: HTMLElement;
+  private modelBody!: HTMLElement;
   private anchorButtons = new Map<string, HTMLButtonElement>();
   private cb: InspectorCallbacks;
 
@@ -131,12 +163,12 @@ export class InspectorController {
     this.render();
   }
 
-  private setTabFn?: (tab: 'anchors' | 'genome') => void;
+  private setTabFn?: (tab: InspectorTab, userInitiated?: boolean) => void;
 
-  public setOpen(open: boolean, tab?: 'anchors' | 'genome'): void {
+  public setOpen(open: boolean, tab?: InspectorTab): void {
     this.root.dataset.open = open ? 'true' : 'false';
     if (open && tab && this.setTabFn) {
-      this.setTabFn(tab);
+      this.setTabFn(tab, false);
     }
   }
 
@@ -177,6 +209,92 @@ export class InspectorController {
     this.metricBtn.textContent = `${resolved.metrics.accentInkContrast.toFixed(1)}:1`;
   }
 
+  public syncModelTelemetry(data: ModelPanelTelemetry): void {
+    if (!this.modelBody) return;
+
+    const runtimeStr =
+      data.backend === 'webgpu'
+        ? 'Local GPU (WebGPU)'
+        : data.backend === 'cpu'
+          ? 'Local CPU (fallback)'
+          : 'Loading local weights…';
+    const latencyStr =
+      data.latencyMs !== null ? `${Math.round(data.latencyMs)} ms` : data.ready ? 'Ready' : '—';
+
+    const tokenHtml =
+      data.tokens.length > 0
+        ? data.tokens
+            .slice(0, 16)
+            .map(
+              (tok) =>
+                `<span class="lf-tok" title="vocab id ${tok.id}"><span>${escapeHtml(tok.piece)}</span><em>${tok.id}</em></span>`
+            )
+            .join('') +
+          (data.tokens.length > 16 ? `<span class="lf-tok-more">+${data.tokens.length - 16}</span>` : '')
+        : `<span class="lf-meta">“${escapeHtml(data.prompt)}”</span>`;
+
+    const gate = data.gate;
+    const groupsHtml = GATE_GROUPS.map((grp) => {
+      const bars: string[] = [];
+      for (let i = grp.start; i < grp.end; i++) {
+        const val = gate ? gate[i] : 1.0;
+        const pct = Math.max(8, Math.round(val * 100));
+        const active = val > 0.35;
+        const key = GENOME_KEYS[i];
+        bars.push(
+          `<span class="lf-gbar-wrap" data-dim="${key}" data-val="${val.toFixed(2)}"><i class="lf-gbar" data-active="${active}" style="height:${pct}%"></i></span>`
+        );
+      }
+      return `
+        <div class="lf-gcol">
+          <div class="lf-gbars">${bars.join('')}</div>
+          <span class="lf-glbl">${grp.label}</span>
+        </div>
+      `;
+    }).join('');
+
+    const movedCount = gate ? Array.from(gate).filter((v) => v > 0.35).length : GENOME_DIM;
+    const gateNote = gate
+      ? `${movedCount}/26 changed · ${GENOME_DIM - movedCount} held steady`
+      : 'Submit a prompt or nudge to see live gating';
+
+    this.modelBody.innerHTML = `
+      <div class="metrics-grid">
+        <div class="metric-box">Runtime<strong>${runtimeStr}</strong></div>
+        <div class="metric-box">Last Inference<strong>${latencyStr}</strong></div>
+        <div class="metric-box">Text Encoder<strong>all-MiniLM-L6-v2</strong></div>
+        <div class="metric-box">Decision Head<strong>1.56M · 12-step flow</strong></div>
+      </div>
+
+      <p class="model-blurb">
+        Every prompt runs locally in your browser with zero server calls: a lightweight sentence-embedding
+        model reads the text, and a small custom flow model steers only the relevant design tokens.
+      </p>
+
+      <div class="slider-group-title">Last Input Tokens</div>
+      <div class="lf-tokens">${tokenHtml}</div>
+
+      <div class="slider-group-title">Which Dimensions Moved</div>
+      <div class="model-gate-note" id="insp-gate-note">${gateNote}</div>
+      <div class="lf-gate-grid">${groupsHtml}</div>
+    `;
+
+    const noteEl = this.modelBody.querySelector<HTMLElement>('#insp-gate-note');
+    this.modelBody.querySelectorAll<HTMLElement>('.lf-gbar-wrap').forEach((el) => {
+      el.addEventListener('pointerenter', () => {
+        if (!noteEl) return;
+        const dim = el.dataset.dim;
+        const val = Number(el.dataset.val ?? 1);
+        noteEl.textContent = gate
+          ? `${dim} · gate ${val.toFixed(2)} (${val > 0.35 ? 'changed' : 'held steady'})`
+          : `${dim} · preset`;
+      });
+    });
+    this.modelBody.querySelector('.lf-gate-grid')?.addEventListener('pointerleave', () => {
+      if (noteEl) noteEl.textContent = gateNote;
+    });
+  }
+
   private render(): void {
     this.root.innerHTML = '';
 
@@ -198,7 +316,13 @@ export class InspectorController {
     tabGenome.textContent = 'Tokens (26)';
     tabGenome.setAttribute('aria-selected', 'false');
 
-    tabs.append(tabAnchors, tabGenome);
+    const tabModel = document.createElement('button');
+    tabModel.type = 'button';
+    tabModel.className = 'tab-btn';
+    tabModel.textContent = 'Model';
+    tabModel.setAttribute('aria-selected', 'false');
+
+    tabs.append(tabAnchors, tabGenome, tabModel);
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
@@ -309,19 +433,30 @@ export class InspectorController {
     });
     genomePanel.appendChild(copyBtn);
 
-    const setTab = (next: 'anchors' | 'genome') => {
+    const modelPanel = document.createElement('div');
+    modelPanel.className = 'model-panel';
+    modelPanel.style.display = 'none';
+    this.modelBody = modelPanel;
+
+    const setTab = (next: InspectorTab, userInitiated = false) => {
       this.tab = next;
       tabAnchors.setAttribute('aria-selected', String(this.tab === 'anchors'));
       tabGenome.setAttribute('aria-selected', String(this.tab === 'genome'));
+      tabModel.setAttribute('aria-selected', String(this.tab === 'model'));
       anchorsPanel.style.display = this.tab === 'anchors' ? 'flex' : 'none';
       genomePanel.style.display = this.tab === 'genome' ? 'block' : 'none';
+      modelPanel.style.display = this.tab === 'model' ? 'block' : 'none';
+      if (userInitiated) {
+        this.cb.onTabChange?.(next);
+      }
     };
     this.setTabFn = setTab;
 
-    tabAnchors.addEventListener('click', () => setTab('anchors'));
-    tabGenome.addEventListener('click', () => setTab('genome'));
+    tabAnchors.addEventListener('click', () => setTab('anchors', true));
+    tabGenome.addEventListener('click', () => setTab('genome', true));
+    tabModel.addEventListener('click', () => setTab('model', true));
 
-    body.append(anchorsPanel, genomePanel);
+    body.append(anchorsPanel, genomePanel, modelPanel);
     this.root.append(head, body);
   }
 }

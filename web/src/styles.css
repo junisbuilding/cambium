@@ -583,6 +583,55 @@ body {
   border-color: var(--accent);
 }
 
+.prompt-shell.prompt-pulse {
+  animation: promptPulse 650ms ease-out;
+}
+
+@keyframes promptPulse {
+  0% {
+    box-shadow: var(--shadow-float), 0 0 0 0 var(--accent);
+  }
+  45% {
+    box-shadow: var(--shadow-float), 0 0 0 4px var(--accent-soft);
+  }
+  100% {
+    box-shadow: var(--shadow-float), 0 0 0 0 transparent;
+  }
+}
+
+/* Paper dart flight cue from prose -> prompt input */
+.flight-cue-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 80;
+  overflow: visible;
+}
+
+.flight-cue-trail {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  opacity: 0.55;
+}
+
+.flight-dart-body {
+  fill: var(--accent);
+  stroke: var(--bg);
+  stroke-width: 0.9;
+  stroke-linejoin: round;
+}
+
+.flight-dart-fold {
+  stroke: var(--accent-ink);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+  opacity: 0.75;
+}
+
 .prompt-input {
   flex: 1;
   min-width: 0;
@@ -657,6 +706,23 @@ body {
 .dock-status-badge {
   opacity: 0.85;
   white-space: nowrap;
+}
+
+.dock-status-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variation-settings: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted transparent;
+  text-underline-offset: 0.22em;
+}
+
+.dock-status-btn:hover {
+  color: var(--ink);
+  text-decoration-color: var(--accent);
 }
 
 .dock-progress {
@@ -1648,5 +1714,21 @@ body {
   font-family: var(--font-mono);
   font-variation-settings: var(--fvs-mono);
   font-size: 0.66rem;
+  color: var(--ink-muted);
+}
+
+/* Inspector Model Tab */
+.model-blurb {
+  margin: 0.25rem 0 0.85rem;
+  font-size: 0.78rem;
+  line-height: 1.55;
+  color: var(--ink-muted);
+}
+
+.model-gate-note {
+  margin-bottom: 0.45rem;
+  font-family: var(--font-mono);
+  font-variation-settings: var(--fvs-mono);
+  font-size: 0.68rem;
   color: var(--ink-muted);
 }
