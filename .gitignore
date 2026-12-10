@@ -13,3 +13,5 @@ ml/data/*.jsonl
 ml/data/*.npz
 ml/checkpoints/*.pt
 web/public/models/*.bin
+ml/eval/*_contact_sheet.png
+ml/eval/*_contact_sheet.html

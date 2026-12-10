@@ -1,0 +1,466 @@
+{
+  "version": "1.0",
+  "description": "Honest out-of-distribution perceptual trait benchmark for Cambium paired models (MiniLM + Flow Head + Resolver).",
+  "prompts": [
+    {
+      "id": "pastel-minimalist",
+      "category": "color_x_style",
+      "prompt": "pastel minimalist",
+      "notes": "User-reported failure: should be airy light with genuinely soft pastel surface/accent, NOT taupe + dark rusty brown.",
+      "traits": [
+        { "label": "light ground", "metric": "is_dark", "eq": false },
+        { "label": "soft pastel accent lightness (L>=0.68)", "metric": "accent_l", "min": 0.68 },
+        { "label": "gentle pastel accent chroma (0.04-0.15)", "metric": "accent_c", "min": 0.04, "max": 0.15 },
+        { "label": "visible tinted ground (bg_c>=0.022)", "metric": "bg_c", "min": 0.022 },
+        { "label": "minimalist spaciousness", "metric": "density", "min": 0.55 },
+        { "label": "low ornament", "metric": "ornament_rules", "max": 0.45 }
+      ]
+    },
+    {
+      "id": "pastel-lavender-diary",
+      "category": "color_x_style",
+      "prompt": "soft pastel lavender notebook",
+      "notes": "Pastel lilac/lavender hue on airy light ground with soft rounded feel.",
+      "traits": [
+        { "label": "light ground", "metric": "is_dark", "eq": false },
+        { "label": "lavender/violet bg hue (265-335)", "metric": "bg_h", "hue_ranges": [[265, 335]] },
+        { "label": "soft pastel accent (L>=0.68)", "metric": "accent_l", "min": 0.68 },
+        { "label": "rounded corners", "metric": "radius", "min": 0.45 }
+      ]
+    },
+    {
+      "id": "pastel-mint-cafe",
+      "category": "color_x_style",
+      "prompt": "pastel mint matcha bakery",
+      "notes": "Soft mint/sage pastel palette, warm friendly light aesthetic.",
+      "traits": [
+        { "label": "light ground", "metric": "is_dark", "eq": false },
+        { "label": "mint/sage hue (120-200)", "metric": "accent_h", "hue_ranges": [[120, 200]] },
+        { "label": "soft pastel accent (L>=0.68)", "metric": "accent_l", "min": 0.68 },
+        { "label": "visible pastel tint", "metric": "bg_c", "min": 0.02 }
+      ]
+    },
+    {
+      "id": "neon-brutalist-poster",
+      "category": "color_x_style",
+      "prompt": "neon brutalist poster",
+      "notes": "Sharp zero/low radius, heavy display weight, high chroma neon accent.",
+      "traits": [
+        { "label": "sharp corners", "metric": "radius", "max": 0.2 },
+        { "label": "heavy display weight", "metric": "display_weight", "min": 0.65 },
+        { "label": "bold borders", "metric": "border_weight", "min": 0.55 },
+        { "label": "vivid neon accent (C>=0.16)", "metric": "accent_c", "min": 0.16 }
+      ]
+    },
+    {
+      "id": "monochrome-ink-broadsheet",
+      "category": "color_x_style",
+      "prompt": "monochrome black and white newspaper",
+      "notes": "Achromatic/near-achromatic ground & restrained accent, editorial serif.",
+      "traits": [
+        { "label": "light newsprint ground", "metric": "is_dark", "eq": false },
+        { "label": "near-achromatic bg (bg_c<=0.02)", "metric": "bg_c", "max": 0.02 },
+        { "label": "muted monochrome accent (accent_c<=0.09)", "metric": "accent_c", "max": 0.09 },
+        { "label": "serif editorial voice", "metric": "serif_active", "eq": true }
+      ]
+    },
+    {
+      "id": "sepia-archival-ledger",
+      "category": "color_x_style",
+      "prompt": "warm sepia archival museum ledger",
+      "notes": "Warm aged paper ground, tactile grain, classical serif.",
+      "traits": [
+        { "label": "light aged paper", "metric": "is_dark", "eq": false },
+        { "label": "warm paper hue (45-105)", "metric": "bg_h", "hue_ranges": [[45, 105]] },
+        { "label": "tactile grain", "metric": "surface_grain", "min": 0.35 },
+        { "label": "serif voice", "metric": "serif_active", "eq": true }
+      ]
+    },
+    {
+      "id": "jewel-dark-editorial",
+      "category": "color_x_style",
+      "prompt": "deep emerald velvet luxury editorial",
+      "notes": "Dark jewel-toned editorial with serif voice and emerald/teal/gold richness.",
+      "traits": [
+        { "label": "dark ground", "metric": "is_dark", "eq": true },
+        { "label": "serif voice", "metric": "serif_active", "eq": true },
+        { "label": "emerald/green ground or accent", "metric": "bg_h", "hue_ranges": [[125, 195]] },
+        { "label": "spacious editorial feel", "metric": "density", "min": 0.45 }
+      ]
+    },
+    {
+      "id": "rainy-lisbon-tram",
+      "category": "evocative_collision",
+      "prompt": "rainy Lisbon tram ticket",
+      "notes": "Known collision failure: 'rainy' hijacked polarity to dark neon purple via rainy-shibuya.",
+      "traits": [
+        { "label": "light paper ticket (not cyberpunk dark)", "metric": "is_dark", "eq": false },
+        { "label": "tactile print grain", "metric": "surface_grain", "min": 0.25 },
+        { "label": "not neon violet ground", "metric": "bg_h", "hue_ranges": [[20, 250]] }
+      ]
+    },
+    {
+      "id": "amber-submarine-sonar",
+      "category": "evocative_collision",
+      "prompt": "glowing amber submarine sonar",
+      "notes": "Known collision failure: 'submarine' hijacked accent hue to ocean teal instead of amber.",
+      "traits": [
+        { "label": "dark HUD ground", "metric": "is_dark", "eq": true },
+        { "label": "amber/gold accent (40-100)", "metric": "accent_h", "hue_ranges": [[40, 100]] },
+        { "label": "sans/mono technical voice", "metric": "serif_active", "eq": false },
+        { "label": "monospace presence", "metric": "type_mono", "min": 0.35 }
+      ]
+    },
+    {
+      "id": "midnight-tokyo-jazz",
+      "category": "evocative_collision",
+      "prompt": "midnight Tokyo jazz bar",
+      "notes": "Moody dark atmospheric jazz lounge, warm intimate tones.",
+      "traits": [
+        { "label": "dark ground", "metric": "is_dark", "eq": true },
+        { "label": "warm or amber accent (10-95)", "metric": "accent_h", "hue_ranges": [[10, 95]] },
+        { "label": "calm slow tempo", "metric": "motion_tempo", "max": 0.65 }
+      ]
+    },
+    {
+      "id": "dim-lit-speakeasy",
+      "category": "evocative_collision",
+      "prompt": "dim-lit speakeasy aesthetic",
+      "notes": "Dark atmospheric vintage cocktail lounge with serif typography.",
+      "traits": [
+        { "label": "dark ground", "metric": "is_dark", "eq": true },
+        { "label": "serif vintage voice", "metric": "serif_active", "eq": true },
+        { "label": "warm accent (15-95)", "metric": "accent_h", "hue_ranges": [[15, 95]] }
+      ]
+    },
+    {
+      "id": "copenhagen-bakery",
+      "category": "evocative_collision",
+      "prompt": "quiet Copenhagen bakery menu",
+      "notes": "Warm airy Nordic light craft, restrained chroma, spacious.",
+      "traits": [
+        { "label": "light ground", "metric": "is_dark", "eq": false },
+        { "label": "warm neutral ground (50-110)", "metric": "bg_h", "hue_ranges": [[50, 110]] },
+        { "label": "spacious density", "metric": "density", "min": 0.55 }
+      ]
+    },
+    {
+      "id": "amalfi-coast-postcard",
+      "category": "evocative_collision",
+      "prompt": "sunny Amalfi coast postcard",
+      "notes": "Bright sunlit light ground with vibrant Mediterranean citrus/azure accent.",
+      "traits": [
+        { "label": "bright light ground", "metric": "is_dark", "eq": false },
+        { "label": "vivid coastal accent (C>=0.11)", "metric": "accent_c", "min": 0.11 },
+        { "label": "citrus/azure/coral hue", "metric": "accent_h", "hue_ranges": [[20, 115], [195, 270]] }
+      ]
+    },
+    {
+      "id": "scottish-lighthouse-log",
+      "category": "evocative_collision",
+      "prompt": "foggy Scottish lighthouse logbook",
+      "notes": "Muted maritime paper/slate tones, tactile grain, quiet literary rhythm.",
+      "traits": [
+        { "label": "restrained chroma (accent_c<=0.15)", "metric": "accent_c", "max": 0.15 },
+        { "label": "tactile grain", "metric": "surface_grain", "min": 0.3 },
+        { "label": "calm tempo", "metric": "motion_tempo", "max": 0.6 }
+      ]
+    },
+    {
+      "id": "swiss-mono-grid",
+      "category": "type_x_structure",
+      "prompt": "clean Swiss monospace grid",
+      "notes": "Light crisp Swiss aesthetic specifically requesting monospace.",
+      "traits": [
+        { "label": "light ground", "metric": "is_dark", "eq": false },
+        { "label": "sans/mono voice", "metric": "serif_active", "eq": false },
+        { "label": "high monospace axis", "metric": "type_mono", "min": 0.55 },
+        { "label": "sharp geometry", "metric": "radius", "max": 0.25 }
+      ]
+    },
+    {
+      "id": "rounded-storybook-serif",
+      "category": "type_x_structure",
+      "prompt": "warm rounded illustrated storybook serif",
+      "notes": "Soft organic Fraunces serif, generous rounding, playful bounce.",
+      "traits": [
+        { "label": "light warm ground", "metric": "is_dark", "eq": false },
+        { "label": "serif voice", "metric": "serif_active", "eq": true },
+        { "label": "soft organic type", "metric": "type_organic", "min": 0.5 },
+        { "label": "generous radius", "metric": "radius", "min": 0.5 }
+      ]
+    },
+    {
+      "id": "hairline-vogue-monograph",
+      "category": "type_x_structure",
+      "prompt": "delicate hairline Vogue fashion monograph",
+      "notes": "Light luxury ivory, thin display weight, serif voice, spacious.",
+      "traits": [
+        { "label": "light ivory ground", "metric": "is_dark", "eq": false },
+        { "label": "serif voice", "metric": "serif_active", "eq": true },
+        { "label": "light/hairline display weight", "metric": "display_weight", "max": 0.45 },
+        { "label": "spacious layout", "metric": "density", "min": 0.55 }
+      ]
+    },
+    {
+      "id": "heavy-industrial-zine",
+      "category": "type_x_structure",
+      "prompt": "heavy brutalist industrial poster",
+      "notes": "Bold heavy display type, sharp corners, strong ink borders.",
+      "traits": [
+        { "label": "heavy display weight", "metric": "display_weight", "min": 0.65 },
+        { "label": "sharp corners", "metric": "radius", "max": 0.2 },
+        { "label": "bold borders", "metric": "border_weight", "min": 0.55 }
+      ]
+    },
+    {
+      "id": "playful-kids-museum",
+      "category": "type_x_structure",
+      "prompt": "cheerful playful children's science museum",
+      "notes": "Light cheerful vivid colors, soft rounded geometry, lively bounce.",
+      "traits": [
+        { "label": "light cheerful ground", "metric": "is_dark", "eq": false },
+        { "label": "rounded corners", "metric": "radius", "min": 0.5 },
+        { "label": "vivid playful accent (C>=0.12)", "metric": "accent_c", "min": 0.12 },
+        { "label": "bouncy motion", "metric": "motion_bounce", "min": 0.45 }
+      ]
+    },
+    {
+      "id": "retro-phosphor-crt",
+      "category": "type_x_structure",
+      "prompt": "retro green phosphor CRT console",
+      "notes": "Dark obsidian ground, green accent, strict monospace, sharp corners.",
+      "traits": [
+        { "label": "dark ground", "metric": "is_dark", "eq": true },
+        { "label": "green phosphor hue (115-175)", "metric": "accent_h", "hue_ranges": [[115, 175]] },
+        { "label": "monospace voice", "metric": "type_mono", "min": 0.65 },
+        { "label": "sharp corners", "metric": "radius", "max": 0.2 }
+      ]
+    },
+    {
+      "id": "dark-minimalist-editorial",
+      "category": "polarity_inversion",
+      "prompt": "dark mode minimalist serif editorial",
+      "notes": "Inverts typical light editorial/minimalist into crisp dark with serif and breathing room.",
+      "traits": [
+        { "label": "dark ground", "metric": "is_dark", "eq": true },
+        { "label": "serif voice", "metric": "serif_active", "eq": true },
+        { "label": "spacious minimal density", "metric": "density", "min": 0.5 },
+        { "label": "restrained chroma (bg_c<=0.025)", "metric": "bg_c", "max": 0.025 }
+      ]
+    },
+    {
+      "id": "light-hacker-terminal",
+      "category": "polarity_inversion",
+      "prompt": "daylight white mode monospace developer terminal",
+      "notes": "Inverts dark terminal archetype into crisp light mode while preserving mono + sharp geometry.",
+      "traits": [
+        { "label": "light ground", "metric": "is_dark", "eq": false },
+        { "label": "monospace voice", "metric": "type_mono", "min": 0.55 },
+        { "label": "sans/mono family", "metric": "serif_active", "eq": false },
+        { "label": "sharp geometry", "metric": "radius", "max": 0.3 }
+      ]
+    },
+    {
+      "id": "dark-botanical-herbarium",
+      "category": "polarity_inversion",
+      "prompt": "nocturnal dark forest botanical herbarium",
+      "notes": "Inverts light botanical paper into dark organic serif with green/earth hue.",
+      "traits": [
+        { "label": "dark ground", "metric": "is_dark", "eq": true },
+        { "label": "serif voice", "metric": "serif_active", "eq": true },
+        { "label": "forest/botanical hue (100-175)", "metric": "accent_h", "hue_ranges": [[100, 175]] }
+      ]
+    },
+    {
+      "id": "light-cyberpunk-hud",
+      "category": "polarity_inversion",
+      "prompt": "clean white daytime cyberpunk interface",
+      "notes": "Inverts dark cyberpunk into bright light ground with crisp geometric tech + neon accent.",
+      "traits": [
+        { "label": "light ground", "metric": "is_dark", "eq": false },
+        { "label": "sans/mono technical voice", "metric": "serif_active", "eq": false },
+        { "label": "vivid neon accent (C>=0.13)", "metric": "accent_c", "min": 0.13 }
+      ]
+    },
+    {
+      "id": "blush-pink-cosmetic",
+      "category": "explicit_hue",
+      "prompt": "blush pink luxury skincare boutique",
+      "notes": "Explicit blush/rose pink hue, light airy luxury aesthetic.",
+      "traits": [
+        { "label": "light ground", "metric": "is_dark", "eq": false },
+        { "label": "pink/rose hue (320-360 or 0-30)", "metric": "accent_h", "hue_ranges": [[320, 360], [0, 30]] },
+        { "label": "spacious luxury density", "metric": "density", "min": 0.55 }
+      ]
+    },
+    {
+      "id": "icy-glacier-app",
+      "category": "explicit_hue",
+      "prompt": "icy glacier blue Scandinavian minimalism",
+      "notes": "Cool blue/cyan light minimalism.",
+      "traits": [
+        { "label": "light ground", "metric": "is_dark", "eq": false },
+        { "label": "cool blue/cyan bg hue (190-275)", "metric": "bg_h", "hue_ranges": [[190, 275]] },
+        { "label": "cool blue/cyan accent hue (190-275)", "metric": "accent_h", "hue_ranges": [[190, 275]] },
+        { "label": "sans minimalist voice", "metric": "serif_active", "eq": false }
+      ]
+    },
+    {
+      "id": "terracotta-desert-pottery",
+      "category": "explicit_hue",
+      "prompt": "warm terracotta desert pottery studio",
+      "notes": "Warm clay/terracotta orange-red hue, tactile grain, organic feel.",
+      "traits": [
+        { "label": "light warm ground", "metric": "is_dark", "eq": false },
+        { "label": "terracotta/clay accent hue (15-65)", "metric": "accent_h", "hue_ranges": [[15, 65]] },
+        { "label": "tactile grain", "metric": "surface_grain", "min": 0.35 }
+      ]
+    },
+    {
+      "id": "mustard-70s-magazine",
+      "category": "explicit_hue",
+      "prompt": "mustard yellow 1970s print magazine",
+      "notes": "Warm vintage mustard/ochre accent, retro print character.",
+      "traits": [
+        { "label": "light vintage paper", "metric": "is_dark", "eq": false },
+        { "label": "mustard/ochre accent hue (65-110)", "metric": "accent_h", "hue_ranges": [[65, 110]] },
+        { "label": "tactile print grain", "metric": "surface_grain", "min": 0.25 }
+      ]
+    }
+  ],
+  "counterfactual_pairs": [
+    {
+      "id": "minimalist-vs-pastel",
+      "base": "minimalist",
+      "modified": "pastel minimalist",
+      "checks": [
+        { "label": "keeps light ground", "type": "same_bool", "metric": "is_dark" },
+        { "label": "higher accent lightness (+0.12)", "type": "delta_min", "metric": "accent_l", "min_delta": 0.12 },
+        { "label": "more tinted ground (+0.01)", "type": "delta_min", "metric": "bg_c", "min_delta": 0.01 }
+      ]
+    },
+    {
+      "id": "minimalist-vs-dark",
+      "base": "minimalist",
+      "modified": "dark minimalist",
+      "checks": [
+        { "label": "flips to dark", "type": "modified_eq", "metric": "is_dark", "eq": true },
+        { "label": "keeps low ornament (<=0.45)", "type": "modified_max", "metric": "ornament_rules", "max": 0.45 }
+      ]
+    },
+    {
+      "id": "editorial-vs-brutalist",
+      "base": "editorial",
+      "modified": "brutalist editorial",
+      "checks": [
+        { "label": "heavier display weight (+0.12)", "type": "delta_min", "metric": "display_weight", "min_delta": 0.12 },
+        { "label": "stronger borders (+0.15)", "type": "delta_min", "metric": "border_weight", "min_delta": 0.15 },
+        { "label": "sharper corners (radius<=0.25)", "type": "modified_max", "metric": "radius", "max": 0.25 }
+      ]
+    },
+    {
+      "id": "lisbon-vs-rainy-lisbon",
+      "base": "Lisbon tram ticket",
+      "modified": "rainy Lisbon tram ticket",
+      "checks": [
+        { "label": "'rainy' must NOT hijack to dark mode", "type": "same_bool", "metric": "is_dark" }
+      ]
+    },
+    {
+      "id": "terminal-vs-amber-terminal",
+      "base": "hacker terminal",
+      "modified": "warm amber hacker terminal",
+      "checks": [
+        { "label": "stays dark", "type": "modified_eq", "metric": "is_dark", "eq": true },
+        { "label": "stays monospace (>=0.6)", "type": "modified_min", "metric": "type_mono", "min": 0.6 },
+        { "label": "moves accent to amber (40-100)", "type": "modified_hue", "metric": "accent_h", "hue_ranges": [[40, 100]] }
+      ]
+    },
+    {
+      "id": "bakery-vs-mono-bakery",
+      "base": "Copenhagen bakery menu",
+      "modified": "monospace Copenhagen bakery menu",
+      "checks": [
+        { "label": "stays light", "type": "modified_eq", "metric": "is_dark", "eq": false },
+        { "label": "increases monospace (+0.25)", "type": "delta_min", "metric": "type_mono", "min_delta": 0.25 }
+      ]
+    },
+    {
+      "id": "jazz-bar-vs-sunlit-cafe",
+      "base": "midnight jazz bar",
+      "modified": "sunlit morning jazz cafe",
+      "checks": [
+        { "label": "base is dark", "type": "base_eq", "metric": "is_dark", "eq": true },
+        { "label": "modified flips light", "type": "modified_eq", "metric": "is_dark", "eq": false }
+      ]
+    },
+    {
+      "id": "swiss-vs-soft-swiss",
+      "base": "Swiss railway timetable",
+      "modified": "soft rounded playful Swiss timetable",
+      "checks": [
+        { "label": "increases corner radius (+0.20)", "type": "delta_min", "metric": "radius", "min_delta": 0.20 },
+        { "label": "increases organic softness (+0.15)", "type": "delta_min", "metric": "type_organic", "min_delta": 0.15 }
+      ]
+    }
+  ],
+  "unseen_nudges": [
+    {
+      "id": "nudge-breathable",
+      "anchor_id": "brutalist-concrete",
+      "prompt": "a little more breathable",
+      "expect_increase": ["density"],
+      "expect_preserve": ["polarity", "voice_serif", "type_mono", "radius"]
+    },
+    {
+      "id": "nudge-soften-corners",
+      "anchor_id": "swiss-railway",
+      "prompt": "soften the sharp corners",
+      "expect_increase": ["radius"],
+      "expect_preserve": ["polarity", "voice_serif", "type_mono", "density"]
+    },
+    {
+      "id": "nudge-keep-colors-mono",
+      "anchor_id": "cambium-botanical",
+      "prompt": "keep the colors, switch to monospace",
+      "expect_increase": ["type_mono"],
+      "expect_preserve": ["polarity", "bg_chroma", "accent_chroma"]
+    },
+    {
+      "id": "nudge-center-layout",
+      "anchor_id": "hifi-manual-1974",
+      "prompt": "center the whole layout",
+      "expect_increase": ["alignment"],
+      "expect_preserve": ["polarity", "type_mono", "bg_chroma", "radius"]
+    },
+    {
+      "id": "nudge-muted-calm",
+      "anchor_id": "risograph-zine",
+      "prompt": "tone down the saturation and calm it down",
+      "expect_decrease": ["accent_chroma"],
+      "expect_preserve": ["polarity", "voice_serif", "type_mono"]
+    },
+    {
+      "id": "nudge-snappier",
+      "anchor_id": "candlelit-library",
+      "prompt": "make animations faster and snappier",
+      "expect_increase": ["motion_tempo"],
+      "expect_preserve": ["polarity", "voice_serif", "bg_chroma", "radius"]
+    },
+    {
+      "id": "nudge-warmer-pastel",
+      "anchor_id": "monastic-stone",
+      "prompt": "make it more pastel",
+      "expect_increase": ["bg_chroma", "accent_lightness"],
+      "expect_preserve": ["polarity", "density"]
+    },
+    {
+      "id": "nudge-dark-keep-type",
+      "anchor_id": "haute-editorial",
+      "prompt": "flip to dark mode, keep the typography",
+      "expect_decrease": ["polarity"],
+      "expect_preserve": ["voice_serif", "type_mono", "display_weight"]
+    }
+  ]
+}
