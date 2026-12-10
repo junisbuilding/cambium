@@ -208,6 +208,10 @@ function mountApp(): void {
   let lastBaseGenome = cloneGenome(initialAnchor.genome);
   let prevTransitionGenome = cloneGenome(initialAnchor.genome);
   let settledTargetGenome = cloneGenome(initialAnchor.genome);
+  let prevStateLabel = initialAnchor.name;
+  let currentStateLabel = initialAnchor.name;
+  let savedStatusBeforeCompare = initialAnchor.name;
+  let manualPolarityOverride: boolean | null = null;
   let lastGate: Float32Array | null = null;
   let lastTokens: WordPieceToken[] = [];
   let lastLatencyMs: number | null = null;
@@ -307,10 +311,15 @@ function mountApp(): void {
   shiftViz = new ShiftVizController(shiftPanel, {
     onCompareStart: () => {
       activeViewTransition?.skipTransition();
+      savedStatusBeforeCompare = statusDetail.textContent ?? currentStateLabel;
+      activeStateLabel.textContent = prevStateLabel;
+      statusDetail.textContent = prevStateLabel;
       applyThemeDom(prevTransitionGenome);
       shiftViz.updateLiveFrame(prevTransitionGenome);
     },
     onCompareEnd: () => {
+      activeStateLabel.textContent = currentStateLabel;
+      statusDetail.textContent = savedStatusBeforeCompare;
       applyThemeDom(settledTargetGenome);
       shiftViz.updateLiveFrame(settledTargetGenome);
       stretchtext.applySalience(salience.observeToolInteraction('compare'), false);
@@ -325,8 +334,11 @@ function mountApp(): void {
   const commitTransition = (
     prev: CambiumGenome,
     next: CambiumGenome,
+    nextLabel: string,
     gate?: Float32Array | null
   ) => {
+    prevStateLabel = currentStateLabel;
+    currentStateLabel = nextLabel;
     prevTransitionGenome = cloneGenome(prev);
     settledTargetGenome = cloneGenome(next);
     lastGate = gate ?? null;
@@ -373,9 +385,10 @@ function mountApp(): void {
         activeRingId = ring.id;
         lastPrompt = ring.label;
         lastBaseGenome = cloneGenome(ring.genome);
+        manualPolarityOverride = null;
         activeStateLabel.textContent = ring.label;
         statusDetail.textContent = ring.label;
-        commitTransition(before, ring.genome);
+        commitTransition(before, ring.genome, ring.label);
         inspector.setActiveAnchor(null);
         renderRings();
       });
@@ -399,18 +412,28 @@ function mountApp(): void {
     renderRings();
   };
 
-  const selectAnchor = (anchor: GoldenAnchor) => {
+  const selectAnchor = (anchor: GoldenAnchor, respectManualPolarity = false) => {
     const before = cloneGenome(settledTargetGenome);
     activeAnchorIdx = GOLDEN_ANCHORS.findIndex((a) => a.id === anchor.id);
+    const target = cloneGenome(anchor.genome);
+    if (respectManualPolarity && manualPolarityOverride !== null) {
+      target.polarity = manualPolarityOverride ? 0.06 : 0.94;
+    } else {
+      manualPolarityOverride = null;
+    }
     lastPrompt = anchor.prompt;
-    lastBaseGenome = cloneGenome(anchor.genome);
+    lastBaseGenome = cloneGenome(target);
     lastSalienceDelta = null;
     variationCounter = 0;
-    activeStateLabel.textContent = anchor.name;
-    statusDetail.textContent = anchor.name;
+    const label =
+      respectManualPolarity && manualPolarityOverride !== null
+        ? `${anchor.name} (${manualPolarityOverride ? 'Dark' : 'Light'})`
+        : anchor.name;
+    activeStateLabel.textContent = label;
+    statusDetail.textContent = label;
     inspector.setActiveAnchor(anchor.id);
-    commitTransition(before, anchor.genome, null);
-    pushRing(anchor.name, anchor.genome);
+    commitTransition(before, target, label, null);
+    pushRing(label, target);
   };
 
   const submitPrompt = async (text: string, isReroll = false) => {
@@ -445,7 +468,10 @@ function mountApp(): void {
         if (!isReroll) {
           stretchtext.applySalience(salience.observePromptSalience(res.salienceDelta, clean), false);
         }
-        const diff = commitTransition(base, res.genome, res.gate);
+        if (res.gate[0] > 0.35) {
+          manualPolarityOverride = null;
+        }
+        const diff = commitTransition(base, res.genome, ringLabel, res.gate);
         const topLabels = diff.topShifts.slice(0, 3).map((s) => s.label);
         statusDetail.textContent = topLabels.length > 0 ? topLabels.join(', ') : 'Minimal change';
         const backendTag = res.backend === 'webgpu' ? 'local GPU' : 'local CPU';
@@ -458,7 +484,7 @@ function mountApp(): void {
     }
 
     const preview = interpretPromptPreview(clean, base, variationCounter);
-    const diff = commitTransition(base, preview.genome, null);
+    const diff = commitTransition(base, preview.genome, ringLabel, null);
     const topLabels = diff.topShifts.slice(0, 3).map((s) => s.label);
     statusDetail.textContent = topLabels.length > 0 ? topLabels.join(', ') : preview.summary;
     pushRing(ringLabel, preview.genome);
@@ -468,6 +494,7 @@ function mountApp(): void {
     onSelectAnchor: (anchor) => selectAnchor(anchor),
     onManualGenomeEdit: (edited) => {
       activeViewTransition?.skipTransition();
+      currentStateLabel = 'Custom';
       activeStateLabel.textContent = 'Custom';
       statusDetail.textContent = 'Manual token edit';
       inspector.setActiveAnchor(null);
@@ -509,24 +536,27 @@ function mountApp(): void {
 
   cycleAnchorBtn.addEventListener('click', () => {
     const nextIdx = (activeAnchorIdx + 1) % GOLDEN_ANCHORS.length;
-    selectAnchor(GOLDEN_ANCHORS[nextIdx]);
+    selectAnchor(GOLDEN_ANCHORS[nextIdx], true);
   });
 
   resetAnchorBtn.addEventListener('click', () => {
-    selectAnchor(GOLDEN_ANCHORS[0]);
+    manualPolarityOverride = null;
+    selectAnchor(GOLDEN_ANCHORS[0], false);
   });
 
   const flipPolarity = () => {
     const cur = cloneGenome(settledTargetGenome);
     const next = cloneGenome(cur);
-    next.polarity = cur.polarity > 0.5 ? 0.06 : 0.94;
+    const goDark = cur.polarity > 0.5;
+    next.polarity = goDark ? 0.06 : 0.94;
+    manualPolarityOverride = goDark;
     lastBaseGenome = cloneGenome(next);
-    const label = next.polarity < 0.5 ? 'Dark ground' : 'Light ground';
+    const label = goDark ? 'Dark ground' : 'Light ground';
     lastPrompt = label;
     activeStateLabel.textContent = label;
     statusDetail.textContent = label;
     inspector.setActiveAnchor(null);
-    commitTransition(cur, next, null);
+    commitTransition(cur, next, label, null);
     pushRing(label, next);
   };
 

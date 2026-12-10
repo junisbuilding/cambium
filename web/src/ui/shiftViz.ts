@@ -185,23 +185,37 @@ export class ShiftVizController {
     this.compareBtn.title = 'Hold (or hold backslash \\) to preview the previous state';
     this.compareBtn.textContent = 'Hold to compare';
 
+    const anchorScrollAround = (fn: () => void) => {
+      const beforeTop = this.compareBtn.getBoundingClientRect().top;
+      fn();
+      const afterTop = this.compareBtn.getBoundingClientRect().top;
+      if (Math.abs(afterTop - beforeTop) > 0.5) {
+        window.scrollBy(0, afterTop - beforeTop);
+      }
+    };
+
     const startCompare = () => {
       if (this.comparing) return;
       this.comparing = true;
       this.compareBtn.dataset.active = 'true';
       this.compareBtn.textContent = 'Viewing previous';
-      this.cb.onCompareStart();
+      anchorScrollAround(() => this.cb.onCompareStart());
     };
     const endCompare = () => {
       if (!this.comparing) return;
       this.comparing = false;
       this.compareBtn.dataset.active = 'false';
       this.compareBtn.textContent = 'Hold to compare';
-      this.cb.onCompareEnd();
+      anchorScrollAround(() => this.cb.onCompareEnd());
     };
 
     this.compareBtn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      try {
+        this.compareBtn.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore synthetic events
+      }
       startCompare();
     });
     window.addEventListener('pointerup', endCompare);
