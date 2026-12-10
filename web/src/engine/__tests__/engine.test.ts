@@ -82,6 +82,23 @@ describe('Deterministic OKLCH Contrast Guardrails', () => {
       expect(res.metrics.accentInkContrast).toBeGreaterThanOrEqual(4.45);
     }
   });
+
+  it('unlocks airy light pastel fills and tinted grounds while preserving >= 4.5:1 button contrast', () => {
+    const pastel = cloneGenome(GOLDEN_ANCHORS[0].genome);
+    pastel.polarity = 0.96;
+    pastel.ground_depth = 0.62;
+    pastel.bg_chroma = 0.72;
+    pastel.accent_chroma = 0.45;
+    pastel.accent_lightness = 0.86;
+    const res = resolveGenome(pastel);
+    expect(res.isDark).toBe(false);
+    expect(res.palette.bg.c).toBeGreaterThanOrEqual(0.035);
+    expect(res.palette.accentFill.l).toBeGreaterThanOrEqual(0.76);
+    expect(res.palette.accentFill.c).toBeLessThanOrEqual(0.15);
+    expect(res.metrics.inkContrast).toBeGreaterThanOrEqual(7.0);
+    expect(res.metrics.accentContrast).toBeGreaterThanOrEqual(3.15);
+    expect(res.metrics.accentInkContrast).toBeGreaterThanOrEqual(4.6);
+  });
 });
 
 describe('Stateful Nudge Preservation (Part-1 Preview)', () => {

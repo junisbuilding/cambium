@@ -21,6 +21,7 @@ export interface ResolvedPalette {
   ink: OklchColor;
   inkMuted: OklchColor;
   accent: OklchColor;
+  accentFill: OklchColor;
   accentInk: OklchColor;
   secondary: OklchColor;
   border: OklchColor;
@@ -67,9 +68,11 @@ export function resolveGenome(
   const lightBaseL = lerp(0.905, 0.985, g.ground_depth);
   const bgL = lerp(darkBaseL, lightBaseL, p);
 
-  // Subtle surface chroma capped so backgrounds never overpower typography
-  const maxBgChroma = bgL < 0.5 ? 0.055 : 0.048;
-  const bgChroma = g.bg_chroma * maxBgChroma;
+  // Subtle paper tints at low bg_chroma; fuller pastel surface headroom at high bg_chroma
+  const bgChroma =
+    bgL < 0.5
+      ? g.bg_chroma * 0.058
+      : g.bg_chroma * (0.046 + 0.036 * g.bg_chroma);
   const bg = gamutMapOklch({ l: bgL, c: bgChroma, h: bgHue });
 
   // Crisp polarity flip threshold for text & elevated surfaces
@@ -97,28 +100,52 @@ export function resolveGenome(
   const preferredMutedL = isDark ? 0.74 : 0.42;
   const inkMuted = solveContrastLightness(bg, bgHue, inkChroma * 1.2, preferredMutedL, 4.5, isDark);
 
-  // --- 3. Expressive Accent & Secondary ---
+  // --- 3. Expressive Accent, Pastel Fill & Secondary ---
+  const pastelBlend = !isDark ? clamp((g.accent_lightness - 0.62) / 0.16, 0, 1) : 0;
   const targetAccentChroma = lerp(0.035, 0.245, g.accent_chroma);
   const preferredAccentL = isDark
     ? lerp(0.62, 0.82, g.accent_lightness)
-    : lerp(0.36, 0.56, g.accent_lightness);
+    : lerp(0.36, 0.54, clamp(g.accent_lightness / 0.65, 0, 1));
 
-  // Accent against background guaranteed >= 3.2:1 (graphical & large UI AA+)
+  // Text/icon accent against background guaranteed >= 3.2:1 (graphical & large UI AA+)
   const accent = solveContrastLightness(
     bg,
     accentHue,
-    targetAccentChroma,
+    lerp(targetAccentChroma, Math.min(targetAccentChroma, 0.135), pastelBlend),
     preferredAccentL,
     3.2,
     isDark
   );
 
-  // Text sitting ON accent surfaces (buttons, pills) guaranteed >= 4.6:1
+  // Filled button/pill accent: unlocks airy light pastel fills (with dark ink) when accent_lightness > 0.62 in light mode
+  const pastelFill = gamutMapOklch({
+    l: lerp(0.75, 0.87, clamp((g.accent_lightness - 0.62) / 0.38, 0, 1)),
+    c: clamp(lerp(0.052, 0.135, g.accent_chroma), 0.042, 0.14),
+    h: accentHue,
+  });
+  const accentFill: OklchColor =
+    pastelBlend > 0.001
+      ? gamutMapOklch({
+          l: lerp(accent.l, pastelFill.l, pastelBlend),
+          c: lerp(accent.c, pastelFill.c, pastelBlend),
+          h: accentHue,
+        })
+      : accent;
+  const accentFillBorder: OklchColor =
+    pastelBlend > 0.001
+      ? gamutMapOklch({
+          l: clamp(accentFill.l - 0.14 * pastelBlend, 0.35, 0.85),
+          c: Math.min(accentFill.c * 1.15, 0.16),
+          h: accentHue,
+        })
+      : accentFill;
+
+  // Text sitting ON filled accent surfaces (buttons, pills) guaranteed >= 4.6:1
   const accentInk = solveContrastLightness(
-    accent,
+    accentFill,
     bgHue,
     0.008,
-    accent.l > 0.62 ? 0.14 : 0.97,
+    accentFill.l > 0.62 ? 0.15 : 0.97,
     4.6
   );
 
@@ -246,8 +273,10 @@ export function resolveGenome(
     '--ink': formatOklch(ink),
     '--ink-muted': formatOklch(inkMuted),
     '--accent': formatOklch(accent),
+    '--accent-fill': formatOklch(accentFill),
+    '--accent-fill-border': formatOklch(accentFillBorder),
     '--accent-ink': formatOklch(accentInk),
-    '--accent-soft': formatOklch(accent, isDark ? 0.17 : 0.12),
+    '--accent-soft': formatOklch(accentFill, isDark ? 0.17 : pastelBlend > 0.3 ? 0.28 : 0.12),
     '--secondary': formatOklch(secondary),
     '--border': formatOklch(border),
     '--grain-opacity': (g.surface_grain * (isDark ? 0.12 : 0.16)).toFixed(3),
@@ -299,6 +328,7 @@ export function resolveGenome(
       ink,
       inkMuted,
       accent,
+      accentFill,
       accentInk,
       secondary,
       border,
@@ -310,9 +340,9 @@ export function resolveGenome(
       inkContrast: Number(contrastRatio(ink, bg).toFixed(2)),
       mutedContrast: Number(contrastRatio(inkMuted, bg).toFixed(2)),
       accentContrast: Number(contrastRatio(accent, bg).toFixed(2)),
-      accentInkContrast: Number(contrastRatio(accentInk, accent).toFixed(2)),
+      accentInkContrast: Number(contrastRatio(accentInk, accentFill).toFixed(2)),
       bgHex: oklchToHex(bg),
-      accentHex: oklchToHex(accent),
+      accentHex: oklchToHex(accentFill),
     },
   };
 }
