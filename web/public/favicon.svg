@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>
+    .bg { fill: #f4f0e6; }
+    .ring-outer { fill: none; stroke: #232822; stroke-width: 2.2; opacity: 0.35; }
+    .ring-mid { fill: none; stroke: #2f6b4f; stroke-width: 2.8; }
+    .ring-inner { fill: none; stroke: #232822; stroke-width: 2.2; opacity: 0.72; }
+    .core { fill: #b85d3b; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #181c19; }
+      .ring-outer { stroke: #e6e1d6; opacity: 0.3; }
+      .ring-mid { stroke: #63b088; }
+      .ring-inner { stroke: #e6e1d6; opacity: 0.78; }
+      .core { fill: #e07d57; }
+    }
+  </style>
+  <rect class="bg" width="64" height="64" rx="14" />
+  <!-- Slightly eccentric organic growth rings (cambium tissue layers) -->
+  <path class="ring-outer" d="M32 7.5 C46.2 7.2 56.5 18.4 56 32.4 C55.5 46.2 44.8 56.6 31.2 56.2 C17.6 55.8 7.6 45 8 31.5 C8.4 17.8 18.4 7.8 32 7.5 Z" />
+  <path class="ring-mid" d="M31.6 14.8 C41.8 14.6 49.4 22.4 49 32.5 C48.6 42.3 40.6 49.4 30.8 49.1 C21.2 48.8 14.4 41.2 14.8 31.4 C15.2 21.8 22.1 15 31.6 14.8 Z" />
+  <path class="ring-inner" d="M31.8 22.4 C37.4 22.3 41.8 26.6 41.6 32.2 C41.4 37.6 37 41.7 31.5 41.5 C26.2 41.3 22.2 37.1 22.4 31.8 C22.6 26.5 26.6 22.5 31.8 22.4 Z" />
+  <circle class="core" cx="31.8" cy="31.9" r="3.4" />
+</svg>
