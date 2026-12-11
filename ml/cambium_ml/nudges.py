@@ -90,11 +90,12 @@ def _op_neon(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
 def _op_pastel(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
     out = z.copy()
     # Pastel lives on airy tinted light grounds with high-lightness, gentle-chroma accent fills
-    out[KEY_TO_IDX["polarity"]] = float(rng.uniform(0.93, 0.99))
-    _set_toward(out, "ground_depth", float(rng.uniform(0.48, 0.72)), clamp(0.75 * s, 0.55, 1.0))
-    _set_toward(out, "bg_chroma", float(rng.uniform(0.64, 0.88)), clamp(0.88 * s, 0.72, 1.0))
-    _set_toward(out, "accent_chroma", float(rng.uniform(0.36, 0.58)), clamp(0.85 * s, 0.7, 1.0))
-    _set_toward(out, "accent_lightness", float(rng.uniform(0.82, 0.96)), clamp(0.92 * s, 0.78, 1.0))
+    if float(out[KEY_TO_IDX["polarity"]]) < 0.5:
+        out[KEY_TO_IDX["polarity"]] = float(rng.uniform(0.92, 0.98))
+    _set_toward(out, "ground_depth", float(rng.uniform(0.46, 0.70)), clamp(0.80 * s, 0.65, 1.0))
+    _set_toward(out, "bg_chroma", float(rng.uniform(0.72, 0.92)), clamp(0.94 * s, 0.85, 1.0))
+    _set_toward(out, "accent_chroma", float(rng.uniform(0.36, 0.56)), clamp(0.88 * s, 0.75, 1.0))
+    _set_toward(out, "accent_lightness", float(rng.uniform(0.84, 0.96)), clamp(0.94 * s, 0.82, 1.0))
     # If the starting ground had near-zero tint, pick a pleasant pastel hue sector
     if float(z[KEY_TO_IDX["bg_chroma"]]) < 0.16:
         pastel_hues = (346.0, 296.0, 162.0, 224.0, 46.0)
@@ -155,6 +156,7 @@ def _op_monochrome(z: np.ndarray, _rng: np.random.Generator, s: float) -> np.nda
     _set_toward(out, "bg_chroma", 0.04, clamp(0.85 * s, 0.6, 1.0))
     _set_toward(out, "accent_chroma", 0.08, clamp(0.85 * s, 0.6, 1.0))
     _set_toward(out, "secondary_hue_shift", 0.0, clamp(0.85 * s, 0.6, 1.0), -1.0, 1.0)
+    _set_toward(out, "accent_dominance", 0.14, clamp(0.85 * s, 0.6, 1.0))
     return clamp_vector(out)
 
 
@@ -403,6 +405,122 @@ def _op_calmer_motion(z: np.ndarray, _rng: np.random.Generator, s: float) -> np.
     return clamp_vector(out)
 
 
+# --- 33D Layout Structure, Variable Width, Pairing, Display Style, Surface Pattern, Material & Dominance ---
+
+def _op_layout_single(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
+    out = z.copy()
+    _set_toward(out, "layout_structure", float(rng.uniform(0.02, 0.14)), clamp(0.92 * s, 0.78, 1.0))
+    return clamp_vector(out)
+
+
+def _op_layout_split(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
+    out = z.copy()
+    _set_toward(out, "layout_structure", float(rng.uniform(0.54, 0.66)), clamp(0.94 * s, 0.82, 1.0))
+    return clamp_vector(out)
+
+
+def _op_layout_broadsheet(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
+    out = z.copy()
+    _set_toward(out, "layout_structure", float(rng.uniform(0.84, 0.98)), clamp(0.92 * s, 0.78, 1.0))
+    return clamp_vector(out)
+
+
+def _op_type_condensed(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
+    out = z.copy()
+    _set_toward(out, "type_width", float(rng.uniform(0.04, 0.18)), clamp(0.92 * s, 0.78, 1.0))
+    return clamp_vector(out)
+
+
+def _op_type_extended(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
+    out = z.copy()
+    _set_toward(out, "type_width", float(rng.uniform(0.84, 0.98)), clamp(0.92 * s, 0.78, 1.0))
+    return clamp_vector(out)
+
+
+def _op_type_normal_width(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
+    out = z.copy()
+    _set_toward(out, "type_width", float(rng.uniform(0.46, 0.54)), clamp(0.92 * s, 0.78, 1.0))
+    return clamp_vector(out)
+
+
+def _op_type_paired(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
+    out = z.copy()
+    _set_toward(out, "type_contrast", float(rng.uniform(0.84, 0.98)), clamp(0.92 * s, 0.78, 1.0))
+    return clamp_vector(out)
+
+
+def _op_type_unified(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
+    out = z.copy()
+    _set_toward(out, "type_contrast", float(rng.uniform(0.02, 0.16)), clamp(0.92 * s, 0.78, 1.0))
+    return clamp_vector(out)
+
+
+def _op_style_uppercase(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
+    out = z.copy()
+    _set_toward(out, "display_style", float(rng.uniform(-0.98, -0.78)), clamp(0.92 * s, 0.78, 1.0), -1.0, 1.0)
+    return clamp_vector(out)
+
+
+def _op_style_italic(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
+    out = z.copy()
+    _set_toward(out, "display_style", float(rng.uniform(0.76, 0.96)), clamp(0.92 * s, 0.78, 1.0), -1.0, 1.0)
+    return clamp_vector(out)
+
+
+def _op_style_sentence(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
+    out = z.copy()
+    _set_toward(out, "display_style", float(rng.uniform(-0.08, 0.08)), clamp(0.92 * s, 0.78, 1.0), -1.0, 1.0)
+    return clamp_vector(out)
+
+
+def _op_pattern_grid(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
+    out = z.copy()
+    _set_toward(out, "surface_pattern", float(rng.uniform(-0.98, -0.76)), clamp(0.92 * s, 0.78, 1.0), -1.0, 1.0)
+    return clamp_vector(out)
+
+
+def _op_pattern_wash(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
+    out = z.copy()
+    _set_toward(out, "surface_pattern", float(rng.uniform(0.74, 0.96)), clamp(0.92 * s, 0.78, 1.0), -1.0, 1.0)
+    return clamp_vector(out)
+
+
+def _op_pattern_flat(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
+    out = z.copy()
+    _set_toward(out, "surface_pattern", float(rng.uniform(-0.05, 0.05)), clamp(0.92 * s, 0.78, 1.0), -1.0, 1.0)
+    return clamp_vector(out)
+
+
+def _op_card_flush(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
+    out = z.copy()
+    _set_toward(out, "card_material", float(rng.uniform(0.02, 0.14)), clamp(0.92 * s, 0.78, 1.0))
+    return clamp_vector(out)
+
+
+def _op_card_tonal(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
+    out = z.copy()
+    _set_toward(out, "card_material", float(rng.uniform(0.46, 0.56)), clamp(0.92 * s, 0.78, 1.0))
+    return clamp_vector(out)
+
+
+def _op_card_placard(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
+    out = z.copy()
+    _set_toward(out, "card_material", float(rng.uniform(0.86, 0.98)), clamp(0.92 * s, 0.78, 1.0))
+    return clamp_vector(out)
+
+
+def _op_accent_chromatic(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
+    out = z.copy()
+    _set_toward(out, "accent_dominance", float(rng.uniform(0.84, 0.98)), clamp(0.92 * s, 0.78, 1.0))
+    return clamp_vector(out)
+
+
+def _op_accent_whispered(z: np.ndarray, rng: np.random.Generator, s: float) -> np.ndarray:
+    out = z.copy()
+    _set_toward(out, "accent_dominance", float(rng.uniform(0.03, 0.15)), clamp(0.92 * s, 0.78, 1.0))
+    return clamp_vector(out)
+
+
 NUDGE_OPS: list[NudgeOp] = [
     NudgeOp(
         id="darker",
@@ -417,7 +535,7 @@ NUDGE_OPS: list[NudgeOp] = [
             "dark theme version",
             "go dark",
         ),
-        modifier_phrases=("dark mode", "nocturnal dark", "dim-lit", "candlelit dark", "dark charcoal", "in dark mode", "night edition", "dark"),
+        modifier_phrases=("dark mode", "nocturnal dark", "dark charcoal", "in dark mode", "night edition", "dark theme", "dark"),
         touched_keys=("polarity", "ground_depth", "accent_lightness"),
         apply_fn=_op_darker,
     ),
@@ -559,7 +677,7 @@ NUDGE_OPS: list[NudgeOp] = [
             "no color accents",
         ),
         modifier_phrases=("monochrome", "monochrome black and white", "black and white", "grayscale", "achromatic", "stripped of color"),
-        touched_keys=("bg_chroma", "accent_chroma", "secondary_hue_shift"),
+        touched_keys=("bg_chroma", "accent_chroma", "secondary_hue_shift", "accent_dominance"),
         apply_fn=_op_monochrome,
     ),
     NudgeOp(
@@ -818,7 +936,7 @@ NUDGE_OPS: list[NudgeOp] = [
         id="more_grain",
         conflict_group="grain",
         phrases=("more paper grain", "add tactile film texture", "rougher analog surface", "more grainy vintage feel"),
-        modifier_phrases=("with tactile analog grain", "textured paper"),
+        modifier_phrases=("with tactile analog grain", "textured paper", "sepia archival paper", "aged vintage paper"),
         touched_keys=("surface_grain",),
         apply_fn=_op_more_grain,
     ),
@@ -874,7 +992,7 @@ NUDGE_OPS: list[NudgeOp] = [
             "tighten the spacing",
             "more utilitarian compact rhythm",
         ),
-        modifier_phrases=("compact information-dense", "tighter utilitarian"),
+        modifier_phrases=("dense", "compact dense", "compact information-dense", "tighter utilitarian"),
         touched_keys=("density", "tracking_leading"),
         apply_fn=_op_tighter_dense,
     ),
@@ -978,6 +1096,275 @@ NUDGE_OPS: list[NudgeOp] = [
         modifier_phrases=("with calm zero-overshoot settle",),
         touched_keys=("motion_bounce", "motion_tempo"),
         apply_fn=_op_calmer_motion,
+    ),
+    # --- 33D Architecture, Typography Width/Contrast/Style, Surface Pattern, Card Material & Accent Dominance ---
+    NudgeOp(
+        id="layout_single",
+        conflict_group="layout_structure",
+        phrases=(
+            "single column",
+            "switch to single column",
+            "one-column monograph layout",
+            "collapse back to a single reading column",
+            "simple single column page",
+        ),
+        modifier_phrases=("single-column", "one-column monograph", "single column"),
+        touched_keys=("layout_structure",),
+        apply_fn=_op_layout_single,
+    ),
+    NudgeOp(
+        id="layout_split",
+        conflict_group="layout_structure",
+        phrases=(
+            "switch to two-column",
+            "two-column editorial spread",
+            "asymmetric two-column layout",
+            "split into two columns",
+            "magazine spread two columns",
+        ),
+        modifier_phrases=("two-column spread", "two-column", "split two-column", "asymmetric two-column"),
+        touched_keys=("layout_structure",),
+        apply_fn=_op_layout_split,
+    ),
+    NudgeOp(
+        id="layout_broadsheet",
+        conflict_group="layout_structure",
+        phrases=(
+            "broadsheet grid",
+            "switch to a Swiss broadsheet grid",
+            "multi-column newspaper broadsheet",
+            "structured multi-column Swiss grid",
+            "multi-column broadsheet layout",
+        ),
+        modifier_phrases=("broadsheet grid", "multi-column broadsheet", "Swiss broadsheet", "multi-column Swiss grid"),
+        touched_keys=("layout_structure",),
+        apply_fn=_op_layout_broadsheet,
+    ),
+    NudgeOp(
+        id="type_condensed",
+        conflict_group="type_width",
+        phrases=(
+            "condensed headlines",
+            "make headlines condensed",
+            "narrow compressed display type",
+            "tall condensed grotesque lettering",
+            "tighten the font width to condensed",
+            "compressed narrow display font",
+        ),
+        modifier_phrases=("condensed", "narrow condensed", "tall condensed grotesque", "compressed narrow"),
+        touched_keys=("type_width",),
+        apply_fn=_op_type_condensed,
+    ),
+    NudgeOp(
+        id="type_extended",
+        conflict_group="type_width",
+        phrases=(
+            "extended wide type",
+            "wide extended headlines",
+            "stretch the display type wider",
+            "ultra-wide expanded grotesque",
+            "wide horizontal display typography",
+            "make the headings wide and extended",
+        ),
+        modifier_phrases=("extended wide", "ultra-wide extended", "wide stretched", "expanded wide"),
+        touched_keys=("type_width",),
+        apply_fn=_op_type_extended,
+    ),
+    NudgeOp(
+        id="type_normal_width",
+        conflict_group="type_width",
+        phrases=(
+            "normal width type",
+            "reset font width to standard",
+            "standard proportional width headlines",
+        ),
+        modifier_phrases=("standard-width",),
+        touched_keys=("type_width",),
+        apply_fn=_op_type_normal_width,
+    ),
+    NudgeOp(
+        id="type_paired",
+        conflict_group="type_contrast",
+        phrases=(
+            "pair serif and sans",
+            "use contrasting display and body fonts",
+            "paired editorial typography",
+            "mix serif headlines with clean sans body",
+            "contrast the heading and body typefaces",
+            "add display-to-body font contrast",
+        ),
+        modifier_phrases=("paired serif and sans", "contrasting display and body", "paired contrasting", "mixing serif and sans"),
+        touched_keys=("type_contrast",),
+        apply_fn=_op_type_paired,
+    ),
+    NudgeOp(
+        id="type_unified",
+        conflict_group="type_contrast",
+        phrases=(
+            "unified single font",
+            "one font family throughout",
+            "match display and body font voice",
+            "single unified typeface across the page",
+            "drop the font pairing, keep one voice",
+        ),
+        modifier_phrases=("unified single-font", "single-voice", "one-typeface unified"),
+        touched_keys=("type_contrast",),
+        apply_fn=_op_type_unified,
+    ),
+    NudgeOp(
+        id="style_uppercase",
+        conflict_group="display_style",
+        phrases=(
+            "uppercase headings",
+            "all caps headlines",
+            "make titles uppercase",
+            "tracked architectural uppercase display",
+            "switch headlines to all caps",
+            "capitalized poster headings",
+        ),
+        modifier_phrases=("uppercase", "all-caps", "tracked uppercase", "capitalized"),
+        touched_keys=("display_style",),
+        apply_fn=_op_style_uppercase,
+    ),
+    NudgeOp(
+        id="style_italic",
+        conflict_group="display_style",
+        phrases=(
+            "italic display",
+            "make headlines italic",
+            "expressive italic titles",
+            "slanted cursive display typography",
+            "switch headings to italic",
+            "use italic serif display",
+        ),
+        modifier_phrases=("italic", "expressive italic", "slanted italic", "cursive italic"),
+        touched_keys=("display_style",),
+        apply_fn=_op_style_italic,
+    ),
+    NudgeOp(
+        id="style_sentence",
+        conflict_group="display_style",
+        phrases=(
+            "normal sentence case",
+            "upright mixed case headings",
+            "remove all-caps and italic from headlines",
+        ),
+        modifier_phrases=("upright sentence-case",),
+        touched_keys=("display_style",),
+        apply_fn=_op_style_sentence,
+    ),
+    NudgeOp(
+        id="pattern_grid",
+        conflict_group="surface_pattern",
+        phrases=(
+            "add blueprint grid",
+            "architectural drafting grid background",
+            "graph paper grid lines",
+            "put a technical drafting grid behind the page",
+            "drafting grid pattern",
+            "add subtle engineering grid lines",
+        ),
+        modifier_phrases=("drafting grid", "graph-paper grid", "millimeter grid", "with architectural drafting grid"),
+        touched_keys=("surface_pattern",),
+        apply_fn=_op_pattern_grid,
+    ),
+    NudgeOp(
+        id="pattern_wash",
+        conflict_group="surface_pattern",
+        phrases=(
+            "soft studio vignette",
+            "add tonal atmospheric wash",
+            "subtle spotlight vignette backdrop",
+            "warm ambient gradient wash on background",
+            "studio lighting vignette background",
+            "tonal spotlight wash",
+        ),
+        modifier_phrases=("studio vignette", "tonal wash", "atmospheric spotlight wash", "with soft studio vignette"),
+        touched_keys=("surface_pattern",),
+        apply_fn=_op_pattern_wash,
+    ),
+    NudgeOp(
+        id="pattern_flat",
+        conflict_group="surface_pattern",
+        phrases=(
+            "clean flat background",
+            "remove background grid and vignette",
+            "pure solid flat surface",
+            "no background pattern",
+        ),
+        modifier_phrases=("clean flat", "clean solid", "flat unpatterned"),
+        touched_keys=("surface_pattern",),
+        apply_fn=_op_pattern_flat,
+    ),
+    NudgeOp(
+        id="card_flush",
+        conflict_group="card_material",
+        phrases=(
+            "flush editorial card",
+            "unboxed rule-bound editorial sections",
+            "remove card boxes, flush to the page",
+            "flat unboxed flush layout",
+            "open flush editorial rules instead of cards",
+        ),
+        modifier_phrases=("unboxed flush", "flush editorial", "flush rule-bound", "unboxed borderless"),
+        touched_keys=("card_material",),
+        apply_fn=_op_card_flush,
+    ),
+    NudgeOp(
+        id="card_tonal",
+        conflict_group="card_material",
+        phrases=(
+            "tonal elevated sheet",
+            "soft tonal card surfaces",
+            "standard subtle tonal cards",
+        ),
+        modifier_phrases=("tonal sheet",),
+        touched_keys=("card_material",),
+        apply_fn=_op_card_tonal,
+    ),
+    NudgeOp(
+        id="card_placard",
+        conflict_group="card_material",
+        phrases=(
+            "framed placard",
+            "architectural bordered placard cards",
+            "add exhibition placard header bands",
+            "boxed framed placard modules",
+            "make cards look like museum wall placards",
+        ),
+        modifier_phrases=("framed placard", "exhibition placard", "boxed architectural placard", "framed plaque"),
+        touched_keys=("card_material",),
+        apply_fn=_op_card_placard,
+    ),
+    NudgeOp(
+        id="accent_chromatic",
+        conflict_group="accent_dominance",
+        phrases=(
+            "bold chromatic rules",
+            "strong accent color framing",
+            "poster-level chromatic dominance",
+            "use accent color boldly across dividers and headers",
+            "crank up chromatic accent framing",
+            "strong colorful poster rules",
+        ),
+        modifier_phrases=("bold chromatic framing", "chromatic poster rules", "with strong accent framing", "bold chromatic"),
+        touched_keys=("accent_dominance",),
+        apply_fn=_op_accent_chromatic,
+    ),
+    NudgeOp(
+        id="accent_whispered",
+        conflict_group="accent_dominance",
+        phrases=(
+            "whispered accent",
+            "minimal CTA-only accent",
+            "restrained quiet accent presence",
+            "keep accent color subtle and whispered",
+            "understated accent only on primary actions",
+            "quiet restrained accent framing",
+        ),
+        modifier_phrases=("whispered minimal accent", "understated quiet accent", "whispered accent", "with restrained CTA-only accent"),
+        touched_keys=("accent_dominance",),
+        apply_fn=_op_accent_whispered,
     ),
 ]
 

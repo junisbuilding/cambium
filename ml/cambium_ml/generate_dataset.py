@@ -15,6 +15,7 @@ from .archetypes import (
     sample_archetype_vector,
 )
 from .genome import (
+    FIELD_RANGES,
     GENOME_DIM,
     GENOME_KEYS,
     KEY_TO_IDX,
@@ -49,9 +50,9 @@ COMPOUND_CONNECTORS = (
 )
 
 PRESERVE_CLAUSES = (
-    ("keep the layout, {nudge}", {"density", "measure", "alignment"}),
-    ("keep the colors, {nudge}", {"polarity", "ground_depth", "bg_hue_cos", "bg_hue_sin", "bg_chroma", "accent_hue_cos", "accent_hue_sin", "accent_chroma", "accent_lightness"}),
-    ("keep the typography, {nudge}", {"voice_serif", "type_mono", "type_organic", "display_weight", "type_scale", "tracking_leading"}),
+    ("keep the layout, {nudge}", {"density", "measure", "alignment", "layout_structure"}),
+    ("keep the colors, {nudge}", {"polarity", "ground_depth", "bg_hue_cos", "bg_hue_sin", "bg_chroma", "accent_hue_cos", "accent_hue_sin", "accent_chroma", "accent_lightness", "surface_pattern", "accent_dominance"}),
+    ("keep the typography, {nudge}", {"voice_serif", "type_mono", "type_organic", "display_weight", "type_scale", "tracking_leading", "type_width", "type_contrast", "display_style"}),
     ("keep everything else the same, just {nudge}", set()),
     ("don't change the vibe, just {nudge}", set()),
     ("same base style, but {nudge}", set()),
@@ -86,10 +87,12 @@ def _sample_random_valid_state(
         blended[p_idx] = float(rng.uniform(0.03, 0.16)) if blended[p_idx] < 0.5 else float(rng.uniform(0.84, 0.98))
         return clamp_vector(blended)
     else:
-        # Random valid exploration point across the full 26-dim space
+        # Random valid exploration point across the full 33-dim space
         v = rng.uniform(0.0, 1.0, size=GENOME_DIM).astype(np.float32)
+        for idx, (lo, _hi) in enumerate(FIELD_RANGES):
+            if lo < 0.0:
+                v[idx] = float(rng.uniform(-1.0, 1.0))
         v[KEY_TO_IDX["polarity"]] = float(rng.uniform(0.03, 0.16)) if rng.random() < 0.5 else float(rng.uniform(0.84, 0.98))
-        v[KEY_TO_IDX["secondary_hue_shift"]] = float(rng.uniform(-1.0, 1.0))
         a1 = float(rng.uniform(0.0, 2.0 * np.pi))
         a2 = float(rng.uniform(0.0, 2.0 * np.pi))
         v[KEY_TO_IDX["bg_hue_cos"]], v[KEY_TO_IDX["bg_hue_sin"]] = np.cos(a1), np.sin(a1)
@@ -146,28 +149,19 @@ def generate_split(
     golden_archs = [a for a in archetypes if a.is_golden]
     multimodal_keys = list(MULTIMODAL_CONCEPTS.keys())
 
-    # Proportions (36k default train):
-    # 18% canonical archetype absolutes (with Golden Anchor upweighting)
-    # 10% multi-modal broad concepts (teaches CFM sharp multi-modality!)
-    # 10% general compositional absolutes (archetype + 1-2 random modifiers)
-    #  8% dedicated polarity-inversion compositions (dark <-> light preserving voice/structure)
-    # 11% dedicated color-quality & explicit-hue compositions (incl. pastel & multimodal concepts)
-    #  6% dedicated voice & structure overrides (serif/mono/brutalist/rounded onto concepts & archetypes)
-    #  6% continuous blends between two archetypes
-    # 14% single-axis stateful nudges (exact untouched preservation)
-    # 12% compound 2-3 axis stateful nudges (exact untouched preservation)
-    #  5% explicit preservation-clause nudges ("keep X, nudge Y")
-    n_abs = int(n_samples * 0.16)
-    n_multi = int(n_samples * 0.08)
-    n_comp = int(n_samples * 0.08)
-    n_pol_inv = int(n_samples * 0.08)
-    n_color_comp = int(n_samples * 0.16)
+    # Proportions (64k default train):
+    n_abs = int(n_samples * 0.14)
+    n_multi = int(n_samples * 0.06)
+    n_comp = int(n_samples * 0.06)
+    n_pol_inv = int(n_samples * 0.07)
+    n_color_comp = int(n_samples * 0.15)
     n_voice_comp = int(n_samples * 0.06)
-    n_blend = int(n_samples * 0.04)
-    n_nudge1 = int(n_samples * 0.16)
-    n_nudge_multi = int(n_samples * 0.13)
+    n_arch_comp = int(n_samples * 0.14)
+    n_blend = int(n_samples * 0.03)
+    n_nudge1 = int(n_samples * 0.14)
+    n_nudge_multi = int(n_samples * 0.11)
     n_nudge_pres = n_samples - (
-        n_abs + n_multi + n_comp + n_pol_inv + n_color_comp + n_voice_comp + n_blend + n_nudge1 + n_nudge_multi
+        n_abs + n_multi + n_comp + n_pol_inv + n_color_comp + n_voice_comp + n_arch_comp + n_blend + n_nudge1 + n_nudge_multi
     )
 
     all_ones = [1] * GENOME_DIM
@@ -360,8 +354,8 @@ def generate_split(
             _make_record(prompt, z_curr, clamp_vector(z_target), "compositional_color", all_ones, {"archetype": arch.id})
         )
 
-    # 3d. Dedicated Voice & Structure Overrides (serif / monospace / brutalist / soft rounded onto concepts & archetypes)
-    vs_op_ids = ("more_mono", "more_serif", "more_sans", "more_brutalist", "rounder_corners", "softer_playful", "delicate_display", "heavier_display")
+    # 3d. Dedicated Voice & Structure Overrides (serif / monospace / brutalist / soft rounded / dense / grainy onto concepts & archetypes)
+    vs_op_ids = ("more_mono", "more_serif", "more_sans", "more_brutalist", "rounder_corners", "softer_playful", "delicate_display", "heavier_display", "tighter_dense", "more_grain")
     for _ in range(n_voice_comp):
         if rng.random() < 0.45:
             concept = multimodal_keys[int(rng.integers(0, len(multimodal_keys)))]
@@ -380,6 +374,105 @@ def generate_split(
         z_curr = _sample_random_valid_state(archetypes, rng)
         records.append(
             _make_record(prompt, z_curr, clamp_vector(z_target), "compositional_voice", all_ones, {"archetype": arch.id, "op": vs_op.id})
+        )
+
+    # 3e. Dedicated 33D Architectural/Typographic/Material Compositions (all 7 new axes + contradiction filtering)
+    arch33_op_ids = (
+        "layout_single", "layout_split", "layout_broadsheet",
+        "type_condensed", "type_extended",
+        "type_paired", "type_unified",
+        "style_uppercase", "style_italic",
+        "pattern_grid", "pattern_wash", "pattern_flat",
+        "card_flush", "card_placard",
+        "accent_chromatic", "accent_whispered",
+    )
+    arch33_conflicts: dict[str, tuple[str, ...]] = {
+        "layout_single": ("two-column", "broadsheet", "multi-column"),
+        "layout_split": ("single-column", "one-column", "broadsheet"),
+        "layout_broadsheet": ("single-column", "one-column"),
+        "type_condensed": ("extended", "wide", "stretched", "panoramic"),
+        "type_extended": ("condensed", "narrow", "compressed"),
+        "type_paired": ("unified", "single-font", "single-voice"),
+        "type_unified": ("paired", "contrasting", "mixing serif"),
+        "style_uppercase": ("italic", "cursive", "slanted"),
+        "style_italic": ("uppercase", "all-caps", "all caps"),
+        "pattern_grid": ("vignette", "wash", "spotlight", "flat"),
+        "pattern_wash": ("grid", "blueprint", "graph paper", "flat"),
+        "pattern_flat": ("grid", "blueprint", "vignette", "wash"),
+        "card_flush": ("placard", "framed", "boxed"),
+        "card_placard": ("flush", "unboxed", "borderless"),
+        "accent_chromatic": ("whispered", "monochrome", "understated"),
+        "accent_whispered": ("chromatic", "vivid", "neon", "bold"),
+    }
+    generic_noun_bases: tuple[tuple[str, str], ...] = (
+        ("editorial page", "cambium-botanical"),
+        ("design studio", "alabaster-museum"),
+        ("print catalog", "haute-editorial"),
+        ("exhibition guide", "swiss-railway"),
+        ("web journal", "bimonthly-essay-quarterly"),
+        ("minimal poster", "condensed-exhibition-signage"),
+        ("gallery showcase", "widescreen-avant-lookbook"),
+        ("technical guide", "hifi-manual-1974"),
+        ("literary review", "academic-latex-monograph"),
+        ("studio portfolio", "midnight-plum-synth"),
+    )
+
+    for _ in range(n_arch_comp):
+        k = 1 if rng.random() < 0.52 else 2
+        chosen_ops: list[NudgeOp] = []
+        used_groups: set[str] = set()
+        for oid in rng.permutation(arch33_op_ids):
+            op = NUDGE_BY_ID[str(oid)]
+            if op.conflict_group in used_groups:
+                continue
+            chosen_ops.append(op)
+            used_groups.add(op.conflict_group)
+            if len(chosen_ops) == k:
+                break
+
+        forbidden_words = tuple(w for op in chosen_ops for w in arch33_conflicts.get(op.id, ()))
+        r_src = float(rng.random())
+        if r_src < 0.25:
+            base_phrase, aid = generic_noun_bases[int(rng.integers(0, len(generic_noun_bases)))]
+            arch = arch_by_id[aid]
+        elif r_src < 0.55:
+            concept = multimodal_keys[int(rng.integers(0, len(multimodal_keys)))]
+            chosen_id = MULTIMODAL_CONCEPTS[concept][int(rng.integers(0, len(MULTIMODAL_CONCEPTS[concept])))]
+            arch = arch_by_id[chosen_id]
+            base_phrase = concept
+        else:
+            arch = archetypes[int(rng.integers(0, len(archetypes)))]
+            valid_phrases = [p for p in arch.phrases if not any(fw in p.lower() for fw in forbidden_words)]
+            if not valid_phrases:
+                base_phrase, aid = generic_noun_bases[int(rng.integers(0, len(generic_noun_bases)))]
+                arch = arch_by_id[aid]
+            else:
+                base_phrase = valid_phrases[int(rng.integers(0, len(valid_phrases)))]
+
+        z_target = sample_archetype_vector(arch, rng, jitter_scale=0.50)
+        mod_texts = []
+        for op in chosen_ops:
+            z_target = op.apply_fn(z_target, rng, 1.0)
+            mod_texts.append(op.modifier_phrases[int(rng.integers(0, len(op.modifier_phrases)))])
+
+        if len(mod_texts) == 1:
+            prompt = f"{mod_texts[0]} {base_phrase}" if rng.random() < 0.72 else f"{base_phrase}, {mod_texts[0]}"
+        else:
+            if rng.random() < 0.55:
+                prompt = f"{mod_texts[0]} {mod_texts[1]} {base_phrase}"
+            else:
+                prompt = f"{mod_texts[0]} {base_phrase}, {mod_texts[1]}"
+
+        z_curr = _sample_random_valid_state(archetypes, rng)
+        records.append(
+            _make_record(
+                prompt,
+                z_curr,
+                clamp_vector(z_target),
+                "compositional_33d",
+                all_ones,
+                {"archetype": arch.id, "ops": [o.id for o in chosen_ops]},
+            )
         )
 
     # 4. Continuous archetype blends
@@ -526,6 +619,22 @@ def build_eval_probes() -> dict[str, Any]:
             "expect_increase": ["alignment"],
             "expect_decrease": ["motion_tempo"],
         },
+        {
+            "name": "blueprint-grid-cambium",
+            "anchor_id": "cambium-botanical",
+            "z_curr": [round(float(x), 5) for x in anchors["cambium-botanical"]["vector"]],
+            "prompt": "add blueprint grid",
+            "expect_preserve": ["polarity", "voice_serif", "card_material"],
+            "expect_decrease": ["surface_pattern"],
+        },
+        {
+            "name": "extended-width-swiss",
+            "anchor_id": "swiss-railway",
+            "z_curr": [round(float(x), 5) for x in anchors["swiss-railway"]["vector"]],
+            "prompt": "extended wide type",
+            "expect_preserve": ["polarity", "layout_structure", "accent_dominance"],
+            "expect_increase": ["type_width"],
+        },
     ]
 
     return {
@@ -602,8 +711,8 @@ def write_jsonl(path: Path, records: list[dict[str, Any]]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate Cambium Part-2 training and evaluation datasets.")
-    parser.add_argument("--train-size", type=int, default=48000)
-    parser.add_argument("--val-size", type=int, default=3600)
+    parser.add_argument("--train-size", type=int, default=64000)
+    parser.add_argument("--val-size", type=int, default=4800)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--out-dir", type=Path, default=Path(__file__).resolve().parents[1] / "data")
     args = parser.parse_args()

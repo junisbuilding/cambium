@@ -29,8 +29,8 @@ def encode_prompts(
     device: str | None = None,
 ) -> np.ndarray:
     dev = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
-    tokenizer = AutoTokenizer.from_pretrained(model_name)
-    model = AutoModel.from_pretrained(model_name).to(dev)
+    tokenizer = AutoTokenizer.from_pretrained(model_name, local_files_only=True)
+    model = AutoModel.from_pretrained(model_name, local_files_only=True, use_kernels=False).to(dev)
     model.eval()
 
     all_embs: list[np.ndarray] = []

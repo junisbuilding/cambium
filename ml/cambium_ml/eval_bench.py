@@ -15,8 +15,27 @@ from transformers import AutoModel, AutoTokenizer
 from .archetypes import build_all_archetypes
 from .embed_cache import DEFAULT_ENCODER, mean_pool_and_normalize
 from .flow_model import CambiumFlowModel
-from .genome import GENOME_DIM, KEY_TO_IDX, clamp_vector, load_golden_anchors
+from .genome import FIELD_RANGES, GENOME_DIM, KEY_TO_IDX, clamp_vector, load_golden_anchors
 from .resolver import ResolvedGenome, resolve_genome
+
+NEW_7D_METRICS = {
+    "layout_structure",
+    "layout_mode",
+    "type_width",
+    "archivo_width",
+    "type_contrast",
+    "body_voice",
+    "display_voice",
+    "display_style",
+    "is_uppercase",
+    "is_italic",
+    "surface_pattern",
+    "grid_strength",
+    "wash_strength",
+    "card_material",
+    "card_material_mode",
+    "accent_dominance",
+}
 
 
 def _hue_in_ranges(h: float, ranges: list[list[float]]) -> bool:
@@ -34,6 +53,10 @@ def get_metric_value(res: ResolvedGenome, metric: str) -> Any:
         return res.serif_active
     if metric == "body_serif":
         return res.body_serif
+    if metric == "card_material_mode":
+        return res.card_material
+    if metric == "card_material":
+        return res.genome["card_material"]
     if metric in res.metrics:
         return res.metrics[metric]
     if metric in res.genome:
@@ -70,20 +93,39 @@ def check_trait(res: ResolvedGenome, trait: dict[str, Any]) -> tuple[bool, str]:
     return ok, f"{metric}={fval:.3f} (want {' & '.join(bounds)})"
 
 
-def build_reachability_pool(n_samples: int = 8000, seed: int = 12345) -> list[ResolvedGenome]:
-    """Sample valid genomes across the full 26-dim schema (including extremes) to test resolver ceilings."""
+def build_reachability_pool(n_samples: int = 16000, seed: int = 12345) -> list[ResolvedGenome]:
+    """Sample valid genomes across the full 33-dim schema (including extremes) to test resolver ceilings."""
     rng = np.random.default_rng(seed)
     pool: list[ResolvedGenome] = []
+    signed_keys = [i for i, (lo, _hi) in enumerate(FIELD_RANGES) if lo < 0.0]
+    extreme_01_keys = (
+        "bg_chroma",
+        "accent_chroma",
+        "accent_lightness",
+        "ground_depth",
+        "voice_serif",
+        "type_mono",
+        "layout_structure",
+        "type_width",
+        "type_contrast",
+        "card_material",
+        "accent_dominance",
+    )
+    extreme_signed_keys = ("display_style", "surface_pattern")
     for i in range(n_samples):
         v = rng.uniform(0.0, 1.0, size=GENOME_DIM).astype(np.float32)
-        # Include crisp dark/light and extreme corners in the first 25%
+        for idx in signed_keys:
+            v[idx] = float(rng.uniform(-1.0, 1.0))
+        # Include crisp dark/light and extreme corners in the first 35%
         is_light = (i % 2 == 0)
         v[KEY_TO_IDX["polarity"]] = float(rng.uniform(0.84, 1.0)) if is_light else float(rng.uniform(0.0, 0.16))
-        if i < n_samples // 4:
-            for key in ("bg_chroma", "accent_chroma", "accent_lightness", "ground_depth"):
-                if rng.random() < 0.5:
+        if i < int(n_samples * 0.35):
+            for key in extreme_01_keys:
+                if rng.random() < 0.45:
                     v[KEY_TO_IDX[key]] = float(rng.choice([0.0, 0.25, 0.5, 0.75, 1.0]))
-        v[KEY_TO_IDX["secondary_hue_shift"]] = float(rng.uniform(-1.0, 1.0))
+            for key in extreme_signed_keys:
+                if rng.random() < 0.45:
+                    v[KEY_TO_IDX[key]] = float(rng.choice([-1.0, -0.5, 0.0, 0.5, 1.0]))
         a1 = float(rng.uniform(0.0, 2.0 * np.pi))
         a2 = float(rng.uniform(0.0, 2.0 * np.pi))
         v[KEY_TO_IDX["bg_hue_cos"]], v[KEY_TO_IDX["bg_hue_sin"]] = np.cos(a1), np.sin(a1)
@@ -114,7 +156,7 @@ def encode_texts_offline(
     batch_size: int = 128,
 ) -> np.ndarray:
     tokenizer = AutoTokenizer.from_pretrained(model_name, local_files_only=True)
-    model = AutoModel.from_pretrained(model_name, local_files_only=True).to(device)
+    model = AutoModel.from_pretrained(model_name, local_files_only=True, use_kernels=False).to(device)
     model.eval()
 
     chunks: list[np.ndarray] = []
@@ -237,6 +279,12 @@ def evaluate_counterfactuals(
             elif ctype == "base_eq":
                 ok = vb == chk["eq"]
                 detail = f"base={vb} (want {chk['eq']})"
+            elif ctype == "base_min":
+                ok = float(vb) >= float(chk["min"])
+                detail = f"base={float(vb):.3f} (want >={chk['min']})"
+            elif ctype == "base_max":
+                ok = float(vb) <= float(chk["max"])
+                detail = f"base={float(vb):.3f} (want <={chk['max']})"
             elif ctype == "modified_eq":
                 ok = vm == chk["eq"]
                 detail = f"mod={vm} (want {chk['eq']})"
@@ -253,9 +301,13 @@ def evaluate_counterfactuals(
                 delta = float(vm) - float(vb)
                 ok = delta >= float(chk["min_delta"])
                 detail = f"{float(vb):.3f} -> {float(vm):.3f} (Δ={delta:+.3f}, want >={chk['min_delta']:+.2f})"
+            elif ctype == "delta_max":
+                delta = float(vm) - float(vb)
+                ok = delta <= float(chk["max_delta"])
+                detail = f"{float(vb):.3f} -> {float(vm):.3f} (Δ={delta:+.3f}, want <={chk['max_delta']:+.2f})"
             else:
                 raise ValueError(f"Unknown counterfactual check type: {ctype}")
-            checks_out.append({"label": chk["label"], "passed": ok, "detail": detail})
+            checks_out.append({"label": chk["label"], "metric": m, "passed": ok, "detail": detail})
 
         results.append(
             {
@@ -341,8 +393,17 @@ def render_contact_sheet_html(
     fraunces_uri = (
         fonts_root / "fraunces" / "files" / "fraunces-latin-full-normal.woff2"
     ).resolve().as_uri()
+    fraunces_italic_uri = (
+        fonts_root / "fraunces" / "files" / "fraunces-latin-full-italic.woff2"
+    ).resolve().as_uri()
     recursive_uri = (
         fonts_root / "recursive" / "files" / "recursive-latin-full-normal.woff2"
+    ).resolve().as_uri()
+    archivo_uri = (
+        fonts_root / "archivo" / "files" / "archivo-latin-wdth-normal.woff2"
+    ).resolve().as_uri()
+    archivo_italic_uri = (
+        fonts_root / "archivo" / "files" / "archivo-latin-wdth-italic.woff2"
     ).resolve().as_uri()
 
     summary = report["summary"]
@@ -366,7 +427,29 @@ def render_contact_sheet_html(
         style_inline = "; ".join(f"{k}: {v}" for k, v in res.css_vars.items())
         m = res.metrics
         g = res.genome
-        voice_tag = "Fraunces" if res.serif_active else ("Mono" if g["type_mono"] > 0.5 else "Sans")
+        voice_pair = (
+            f"{res.display_voice}/{res.body_voice}"
+            if res.display_voice != res.body_voice
+            else res.display_voice
+        )
+        arch_tag = f"{res.layout_mode} · {voice_pair} · {res.card_material}"
+        style_flags = []
+        if m["is_uppercase"]:
+            style_flags.append("CAPS")
+        elif m["is_italic"]:
+            style_flags.append("ital")
+        if res.display_voice == "grotesque":
+            style_flags.append(f"w{m['archivo_width']}%")
+        if m["grid_strength"] > 0.12:
+            style_flags.append("grid")
+        elif m["wash_strength"] > 0.12:
+            style_flags.append("wash")
+        if g["accent_dominance"] >= 0.65:
+            style_flags.append("dom+")
+        elif g["accent_dominance"] <= 0.25:
+            style_flags.append("dom-")
+        flags_str = " · ".join(style_flags) if style_flags else "flat · std"
+
         top_nn = item["minilm_neighbors"][0]
 
         failed_lines = [
@@ -379,6 +462,13 @@ def render_contact_sheet_html(
                 f"<div class='ok-line'>✓ All {item['traits_total']} traits passed ({item['seeds_passed']}/3 seeds)</div>"
             ]
 
+        placard_band = (
+            f"<div class='sp-placard-band'><span>{html.escape(res.layout_mode)}</span><span>{html.escape(voice_pair)}</span></div>"
+            if res.card_material == "placard"
+            else ""
+        )
+        card_body_cls = "sp-card-inner sp-cols-2" if res.layout_mode in ("split", "broadsheet") else "sp-card-inner"
+
         cards_html.append(
             f"""
             <article class="eval-cell">
@@ -387,14 +477,22 @@ def render_contact_sheet_html(
                 <span class="badge {badge_cls}">{html.escape(badge_label)}</span>
               </div>
               <div class="specimen-stage" style="{html.escape(style_inline)}">
-                <div class="specimen-card">
-                  <div class="sp-eyebrow">{html.escape(item['category'].replace('_', ' '))} · {voice_tag}</div>
-                  <div class="sp-title">Cambium grows.</div>
-                  <div class="sp-body">Interfaces that shift smoothly with plain-text intent across 26 tokens.</div>
-                  <div class="sp-actions">
-                    <span class="sp-btn-primary">Apply style</span>
-                    <span class="sp-btn-secondary">Reset</span>
-                    <span class="sp-chip">warm</span>
+                <div class="sp-pattern-grid"></div>
+                <div class="sp-pattern-wash"></div>
+                <div class="specimen-card" data-material="{html.escape(res.card_material)}" data-layout="{html.escape(res.layout_mode)}">
+                  {placard_band}
+                  <div class="{card_body_cls}">
+                    <div class="sp-main-col">
+                      <div class="sp-eyebrow">{html.escape(arch_tag)}</div>
+                      <div class="sp-title">Cambium grows.</div>
+                      <div class="sp-accent-rule"></div>
+                      <div class="sp-body">Interfaces that shift smoothly with plain-text intent across 33 tokens.</div>
+                    </div>
+                    <div class="sp-actions">
+                      <span class="sp-btn-primary">Apply</span>
+                      <span class="sp-btn-secondary">Reset</span>
+                      <span class="sp-chip">{html.escape(flags_str)}</span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -405,7 +503,7 @@ def render_contact_sheet_html(
                   <span class="sw" style="background:{m['accent_hex']}" title="accent"></span>
                   <span class="sw-text">bg L{m['bg_l']:.2f} C{m['bg_c']:.3f} H{m['bg_h']:.0f}° · ac L{m['accent_l']:.2f} C{m['accent_c']:.2f} H{m['accent_h']:.0f}°</span>
                 </div>
-                <div class="nn-line">MiniLM #1: <b>{html.escape(top_nn['arch_id'])}</b> ({top_nn['cosine']:.2f})</div>
+                <div class="nn-line">33D: <b>{html.escape(arch_tag)}</b> ({html.escape(flags_str)}) · NN: {html.escape(top_nn['arch_id'])} ({top_nn['cosine']:.2f})</div>
                 <div class="trait-notes">{''.join(failed_lines[:3])}</div>
               </div>
             </article>
@@ -437,13 +535,33 @@ def render_contact_sheet_html(
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Cambium Baseline Eval Contact Sheet</title>
+<title>Cambium 33D Eval Contact Sheet ({html.escape(report['tag'])})</title>
 <style>
   @font-face {{
     font-family: 'Fraunces Variable';
     src: url('{fraunces_uri}') format('woff2');
     font-weight: 100 900;
     font-style: normal;
+  }}
+  @font-face {{
+    font-family: 'Fraunces Variable';
+    src: url('{fraunces_italic_uri}') format('woff2');
+    font-weight: 100 900;
+    font-style: italic;
+  }}
+  @font-face {{
+    font-family: 'Archivo Variable';
+    src: url('{archivo_uri}') format('woff2');
+    font-weight: 100 900;
+    font-stretch: 62.5% 125%;
+    font-style: normal;
+  }}
+  @font-face {{
+    font-family: 'Archivo Variable';
+    src: url('{archivo_italic_uri}') format('woff2');
+    font-weight: 100 900;
+    font-stretch: 62.5% 125%;
+    font-style: italic;
   }}
   @font-face {{
     font-family: 'Recursive Variable';
@@ -454,43 +572,43 @@ def render_contact_sheet_html(
   * {{ box-sizing: border-box; }}
   body {{
     margin: 0;
-    padding: 24px 28px 32px;
+    padding: 20px 24px 28px;
     background: #141416;
     color: #eaeaf0;
     font-family: 'Recursive Variable', system-ui, sans-serif;
-    font-size: 12px;
+    font-size: 11.5px;
   }}
   .sheet-header {{
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
     border-bottom: 1px solid #2b2b31;
-    padding-bottom: 14px;
-    margin-bottom: 18px;
+    padding-bottom: 12px;
+    margin-bottom: 16px;
   }}
   .sheet-header h1 {{
     margin: 0 0 4px;
     font-family: 'Fraunces Variable', Georgia, serif;
-    font-size: 24px;
+    font-size: 22px;
     font-weight: 600;
     letter-spacing: -0.02em;
   }}
-  .sheet-sub {{ color: #9c9ca8; font-size: 12px; }}
-  .kpi-strip {{ display: flex; gap: 10px; flex-wrap: wrap; }}
+  .sheet-sub {{ color: #9c9ca8; font-size: 11.5px; }}
+  .kpi-strip {{ display: flex; gap: 8px; flex-wrap: wrap; }}
   .kpi {{
     background: #1e1e23;
     border: 1px solid #2e2e36;
     border-radius: 8px;
-    padding: 7px 12px;
+    padding: 6px 10px;
     text-align: right;
   }}
-  .kpi-val {{ font-size: 16px; font-weight: 700; color: #fff; }}
-  .kpi-lbl {{ font-size: 10px; color: #9c9ca8; text-transform: uppercase; letter-spacing: 0.05em; }}
+  .kpi-val {{ font-size: 15px; font-weight: 700; color: #fff; }}
+  .kpi-lbl {{ font-size: 9.5px; color: #9c9ca8; text-transform: uppercase; letter-spacing: 0.05em; }}
 
   .grid {{
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 14px;
+    gap: 12px;
   }}
   .eval-cell {{
     background: #1b1b20;
@@ -505,11 +623,11 @@ def render_contact_sheet_html(
     justify-content: space-between;
     align-items: center;
     gap: 8px;
-    padding: 8px 10px;
+    padding: 7px 9px;
     border-bottom: 1px solid #282830;
   }}
   .cell-prompt {{
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 600;
     color: #f3f3f7;
     white-space: nowrap;
@@ -517,7 +635,7 @@ def render_contact_sheet_html(
     text-overflow: ellipsis;
   }}
   .badge {{
-    font-size: 9.5px;
+    font-size: 9px;
     font-weight: 700;
     padding: 2px 6px;
     border-radius: 99px;
@@ -530,59 +648,123 @@ def render_contact_sheet_html(
   .badge-data {{ background: #451a1d; color: #fca5a5; }}
 
   .specimen-stage {{
+    position: relative;
     background: var(--bg);
-    padding: 12px;
+    padding: 11px;
     color: var(--ink);
+    overflow: hidden;
+  }}
+  .sp-pattern-grid {{
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: var(--pattern-grid-opacity);
+    background-image:
+      linear-gradient(to right, var(--pattern-grid-color) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--pattern-grid-color) 1px, transparent 1px);
+    background-size: var(--pattern-grid-size) var(--pattern-grid-size);
+  }}
+  .sp-pattern-wash {{
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: var(--pattern-wash-opacity);
+    background:
+      radial-gradient(ellipse 80% 60% at 50% 6%, var(--pattern-wash-light), transparent 72%),
+      radial-gradient(ellipse 110% 95% at 50% 50%, transparent 48%, var(--pattern-wash-edge) 100%);
   }}
   .specimen-card {{
+    position: relative;
+    z-index: 1;
     background: var(--surface-1);
     border: max(var(--border-w), 0.75px) solid var(--border);
     border-radius: var(--radius);
     box-shadow: var(--shadow-card);
-    padding: 12px 13px;
+    overflow: hidden;
     text-align: var(--header-align);
+  }}
+  .specimen-card[data-material="flush"] {{
+    background: transparent;
+    border: none;
+    border-top: 2px solid var(--accent-rule-color);
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+    box-shadow: none;
+  }}
+  .specimen-card[data-material="placard"] {{
+    border: max(var(--border-w), 1.25px) solid var(--accent-rule-color);
+  }}
+  .sp-placard-band {{
+    display: flex;
+    justify-content: space-between;
+    padding: 3px 10px;
+    background: var(--placard-header-bg);
+    color: var(--placard-header-ink);
+    border-bottom: 1px solid var(--accent-rule-color);
+    font-family: var(--font-mono);
+    font-variation-settings: var(--fvs-mono);
+    font-size: 8.2px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }}
+  .sp-card-inner {{
+    padding: 10px 11px;
+  }}
+  .specimen-card[data-material="flush"] .sp-card-inner {{
+    padding: 8px 2px;
   }}
   .sp-eyebrow {{
     font-family: var(--font-mono);
     font-variation-settings: var(--fvs-mono);
-    font-size: 9px;
+    font-size: 8.5px;
     text-transform: uppercase;
     letter-spacing: 0.07em;
-    color: var(--accent);
-    margin-bottom: 4px;
+    color: var(--accent-dominant-text);
+    margin-bottom: 3px;
   }}
   .sp-title {{
     font-family: var(--font-display);
     font-variation-settings: var(--fvs-display);
-    font-size: 20px;
+    font-weight: var(--display-weight);
+    font-stretch: var(--display-stretch);
+    text-transform: var(--display-transform);
+    font-style: var(--display-style);
+    font-size: 19px;
     line-height: var(--leading-display);
     letter-spacing: var(--tracking-display);
     color: var(--ink);
+    margin-bottom: 4px;
+  }}
+  .sp-accent-rule {{
+    height: 2px;
+    width: 100%;
+    background: var(--accent-rule-color);
+    opacity: calc(0.25 + 0.75 * var(--accent-dominance));
     margin-bottom: 5px;
   }}
   .sp-body {{
     font-family: var(--font-body);
     font-variation-settings: var(--fvs-body);
-    font-size: 10.5px;
+    font-size: 10px;
     line-height: var(--leading-body);
     letter-spacing: var(--tracking-body);
     color: var(--ink-muted);
-    margin-bottom: 9px;
+    margin-bottom: 8px;
   }}
   .sp-actions {{
     display: flex;
-    gap: 6px;
+    gap: 5px;
     align-items: center;
     justify-content: flex-start;
+    flex-wrap: wrap;
   }}
-  .specimen-card[style*="center"] .sp-actions {{ justify-content: center; }}
   .sp-btn-primary {{
     background: var(--accent-fill);
     color: var(--accent-ink);
     border: 1px solid var(--accent-fill-border);
     border-radius: var(--radius-sm);
-    padding: 3.5px 9px;
-    font-size: 10px;
+    padding: 3px 8px;
+    font-size: 9.5px;
     font-weight: 600;
   }}
   .sp-btn-secondary {{
@@ -590,79 +772,81 @@ def render_contact_sheet_html(
     color: var(--ink);
     border: max(var(--border-w), 0.75px) solid var(--border);
     border-radius: var(--radius-sm);
-    padding: 3px 8px;
-    font-size: 10px;
+    padding: 2.5px 7px;
+    font-size: 9.5px;
   }}
   .sp-chip {{
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-dominant-text);
     border-radius: var(--radius-pill);
-    padding: 2px 7px;
-    font-size: 9.5px;
+    padding: 2px 6px;
+    font-size: 8.8px;
+    font-family: var(--font-mono);
   }}
 
   .cell-meta {{
-    padding: 7px 10px 9px;
-    font-size: 10px;
+    padding: 6px 9px 8px;
+    font-size: 9.5px;
     color: #a8a8b4;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2.5px;
     flex: 1;
   }}
   .swatches {{ display: flex; align-items: center; gap: 4px; }}
   .sw {{
-    width: 11px; height: 11px; border-radius: 3px;
+    width: 10px; height: 10px; border-radius: 3px;
     border: 1px solid rgba(255,255,255,0.2); flex-shrink: 0;
   }}
-  .sw-text {{ font-family: 'Recursive Variable', monospace; font-size: 9.2px; color: #9c9ca8; }}
-  .nn-line {{ font-size: 9.5px; color: #8c8c9a; }}
+  .sw-text {{ font-family: 'Recursive Variable', monospace; font-size: 8.8px; color: #9c9ca8; }}
+  .nn-line {{ font-size: 9px; color: #8c8c9a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
   .nn-line b {{ color: #d1d1dc; font-weight: 600; }}
-  .trait-notes {{ margin-top: 2px; display: flex; flex-direction: column; gap: 2px; }}
-  .fail-line {{ color: #fca5a5; font-size: 9.5px; line-height: 1.25; }}
+  .trait-notes {{ margin-top: 2px; display: flex; flex-direction: column; gap: 1.5px; }}
+  .fail-line {{ color: #fca5a5; font-size: 9px; line-height: 1.2; }}
   .fail-line span {{ color: #c49a9a; }}
-  .ok-line {{ color: #6ee7a8; font-size: 9.5px; }}
+  .ok-line {{ color: #6ee7a8; font-size: 9px; }}
 
   .cf-section {{
-    margin-top: 18px;
+    margin-top: 16px;
     background: #1b1b20;
     border: 1px solid #2c2c34;
     border-radius: 10px;
-    padding: 12px 14px;
+    padding: 11px 13px;
   }}
   .cf-section h2 {{
     margin: 0 0 8px;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 700;
     color: #f3f3f7;
     letter-spacing: 0.02em;
   }}
-  .cf-grid {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }}
+  .cf-grid {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; }}
   .cf-row {{
-    padding: 7px 9px;
+    padding: 6px 8px;
     border-radius: 7px;
     border: 1px solid #2e2e36;
     background: #16161a;
   }}
   .cf-pass {{ border-left: 3px solid #34d399; }}
   .cf-fail {{ border-left: 3px solid #f87171; }}
-  .cf-pair {{ display: flex; align-items: center; gap: 6px; margin-bottom: 3px; font-size: 11px; }}
-  .cf-dot {{ width: 11px; height: 11px; border-radius: 99px; border: 2px solid; display: inline-block; }}
-  .cf-detail {{ font-size: 9.8px; color: #a8a8b4; line-height: 1.3; }}
+  .cf-pair {{ display: flex; align-items: center; gap: 5px; margin-bottom: 2px; font-size: 10.5px; }}
+  .cf-dot {{ width: 10px; height: 10px; border-radius: 99px; border: 2px solid; display: inline-block; }}
+  .cf-detail {{ font-size: 9.2px; color: #a8a8b4; line-height: 1.28; }}
 </style>
 </head>
 <body>
   <header class="sheet-header">
     <div>
-      <h1>Cambium · Out-of-Distribution Eval Contact Sheet</h1>
-      <div class="sheet-sub">Paired MiniLM-L6-v2 (frozen) + CambiumFlowModel (1.56M) + OKLCH Resolver · Seed 0 rendered with live Fraunces &amp; Recursive variable fonts</div>
+      <h1>Cambium 33D · Out-of-Distribution Eval ({html.escape(report['tag'])})</h1>
+      <div class="sheet-sub">MiniLM-L6-v2 (LoRA-tuned) + CambiumFlowModel (33D) + OKLCH Resolver · Seed 0 with live Archivo, Fraunces &amp; Recursive variable fonts</div>
     </div>
     <div class="kpi-strip">
       <div class="kpi"><div class="kpi-val">{summary['prompts_passed']}/{summary['prompts_total']}</div><div class="kpi-lbl">Prompts Pass</div></div>
-      <div class="kpi"><div class="kpi-val">{summary['traits_pass_rate']:.1%}</div><div class="kpi-lbl">Trait Score</div></div>
+      <div class="kpi"><div class="kpi-val">{summary['traits_pass_rate']:.1%}</div><div class="kpi-lbl">All Traits</div></div>
+      <div class="kpi"><div class="kpi-val">{summary['orig_26d_traits_rate']:.1%}</div><div class="kpi-lbl">26D Traits</div></div>
+      <div class="kpi"><div class="kpi-val">{summary['new_7d_traits_rate']:.1%}</div><div class="kpi-lbl">New 7D</div></div>
       <div class="kpi"><div class="kpi-val">{summary['counterfactuals_passed']}/{summary['counterfactuals_total']}</div><div class="kpi-lbl">Counterfactuals</div></div>
       <div class="kpi"><div class="kpi-val">{summary['nudges_passed']}/{summary['nudges_total']}</div><div class="kpi-lbl">Unseen Nudges</div></div>
-      <div class="kpi"><div class="kpi-val">{summary['resolver_ceiling_count']}</div><div class="kpi-lbl">Resolver Ceilings</div></div>
     </div>
   </header>
 
@@ -682,7 +866,7 @@ def render_contact_sheet_html(
     out_html.write_text(doc, encoding="utf-8")
 
 
-def render_png_with_chrome(html_path: Path, png_path: Path) -> bool:
+def render_png_with_chrome(html_path: Path, png_path: Path, n_cards: int = 36, n_cfs: int = 14) -> bool:
     candidates = [
         Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
         Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
@@ -692,6 +876,9 @@ def render_png_with_chrome(html_path: Path, png_path: Path) -> bool:
     if browser is None:
         return False
 
+    rows = (n_cards + 3) // 4
+    cf_rows = (n_cfs + 1) // 2
+    height = 140 + rows * 285 + 90 + cf_rows * 66
     with tempfile.TemporaryDirectory(prefix="cambium_chrome_") as tmpdir:
         cmd = [
             str(browser),
@@ -699,12 +886,12 @@ def render_png_with_chrome(html_path: Path, png_path: Path) -> bool:
             f"--user-data-dir={tmpdir}",
             "--disable-gpu",
             "--hide-scrollbars",
-            "--force-device-scale-factor=1.5",
-            "--window-size=1640,2680",
+            "--force-device-scale-factor=1.25",
+            f"--window-size=1640,{height}",
             f"--screenshot={png_path.resolve()}",
             html_path.resolve().as_uri(),
         ]
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
         return res.returncode == 0 and png_path.exists()
 
 
@@ -721,10 +908,23 @@ def main() -> None:
     parser.add_argument("--out-dir", type=Path, default=ml_dir / "eval")
     parser.add_argument("--tag", type=str, default="baseline")
     parser.add_argument("--no-png", action="store_true")
+    parser.add_argument("--reachability-only", action="store_true")
     args = parser.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     suite = json.loads(args.suite.read_text(encoding="utf-8"))
+
+    if args.reachability_only:
+        print(f"Sampling 16,000 valid 33D genomes for reachability audit of {args.suite.name}...")
+        reach_pool = build_reachability_pool(n_samples=16000)
+        ceilings = 0
+        for item in suite["prompts"]:
+            joint_reach, unreachable = check_reachability(item["traits"], reach_pool)
+            if not joint_reach or unreachable:
+                ceilings += 1
+                print(f"  [RESOLVER_CEILING] {item['id']}: unreachable={unreachable}, joint={joint_reach}")
+        print(f"Reachability audit complete: {ceilings}/{len(suite['prompts'])} RESOLVER_CEILINGs.")
+        return
 
     # Collect all prompts to encode in one fast offline batch
     all_texts: list[str] = []
@@ -753,13 +953,19 @@ def main() -> None:
     z_start = anchors_by_id["cambium-botanical"]["vector"]
     z_start_t = torch.from_numpy(z_start).float().unsqueeze(0).to(device)
 
-    print("Sampling 8,000 valid genomes for resolver reachability audit...")
-    reach_pool = build_reachability_pool(n_samples=8000)
+    print("Sampling 16,000 valid 33D genomes for resolver reachability audit...")
+    reach_pool = build_reachability_pool(n_samples=16000)
 
     prompt_results: list[dict[str, Any]] = []
     prompt_cards: list[tuple[dict[str, Any], ResolvedGenome]] = []
     total_traits = 0
     passed_traits = 0
+    orig_26d_total = 0
+    orig_26d_passed = 0
+    new_7d_total = 0
+    new_7d_passed = 0
+    tw_vals: list[float] = []
+    tc_vals: list[float] = []
     diagnosis_counts: dict[str, int] = {"PASS": 0, "RESOLVER_CEILING": 0, "MINILM_HIJACK": 0, "DATA_OR_FLOW": 0}
 
     for idx, item in enumerate(suite["prompts"]):
@@ -801,6 +1007,17 @@ def main() -> None:
         n_ok = sum(1 for t in seed0_traits if t["passed"])
         total_traits += len(seed0_traits)
         passed_traits += n_ok
+        for t in seed0_traits:
+            if t["metric"] in NEW_7D_METRICS:
+                new_7d_total += 1
+                if t["passed"]:
+                    new_7d_passed += 1
+            else:
+                orig_26d_total += 1
+                if t["passed"]:
+                    orig_26d_passed += 1
+        tw_vals.append(float(seed0_res.genome["type_width"]))
+        tc_vals.append(float(seed0_res.genome["type_contrast"]))
 
         rec = {
             "id": item["id"],
@@ -815,6 +1032,18 @@ def main() -> None:
             "resolver_unreachable_traits": unreachable,
             "minilm_neighbors": neighbors,
             "resolved_metrics": seed0_res.metrics,
+            "genome_7d": {
+                k: round(float(seed0_res.genome[k]), 4)
+                for k in (
+                    "layout_structure",
+                    "type_width",
+                    "type_contrast",
+                    "display_style",
+                    "surface_pattern",
+                    "card_material",
+                    "accent_dominance",
+                )
+            },
             "traits": seed0_traits,
         }
         prompt_results.append(rec)
@@ -842,6 +1071,19 @@ def main() -> None:
         if r["passed"]:
             cat_stats[c]["passed"] += 1
 
+    # Orthogonality stats between type_width and type_contrast
+    tw_arr = np.array(tw_vals, dtype=np.float64)
+    tc_arr = np.array(tc_vals, dtype=np.float64)
+    tw_tc_corr = (
+        float(np.corrcoef(tw_arr, tc_arr)[0, 1])
+        if (len(tw_arr) > 1 and np.std(tw_arr) > 1e-6 and np.std(tc_arr) > 1e-6)
+        else 0.0
+    )
+    tw_prompt_traits = [t for r in prompt_results for t in r["traits"] if t["metric"] in ("type_width", "archivo_width")]
+    tc_prompt_traits = [t for r in prompt_results for t in r["traits"] if t["metric"] in ("type_contrast", "body_voice")]
+    tw_cf_checks = [c for cf in cf_results for c in cf["checks"] if c.get("metric") in ("type_width", "archivo_width")]
+    tc_cf_checks = [c for cf in cf_results for c in cf["checks"] if c.get("metric") in ("type_contrast", "body_voice")]
+
     report = {
         "tag": args.tag,
         "summary": {
@@ -850,6 +1092,12 @@ def main() -> None:
             "traits_passed": passed_traits,
             "traits_total": total_traits,
             "traits_pass_rate": round(passed_traits / max(1, total_traits), 4),
+            "orig_26d_traits_passed": orig_26d_passed,
+            "orig_26d_traits_total": orig_26d_total,
+            "orig_26d_traits_rate": round(orig_26d_passed / max(1, orig_26d_total), 4),
+            "new_7d_traits_passed": new_7d_passed,
+            "new_7d_traits_total": new_7d_total,
+            "new_7d_traits_rate": round(new_7d_passed / max(1, new_7d_total), 4),
             "counterfactuals_passed": cf_passed,
             "counterfactuals_total": len(cf_results),
             "nudges_passed": nudges_passed,
@@ -859,6 +1107,15 @@ def main() -> None:
             "minilm_hijack_count": diagnosis_counts.get("MINILM_HIJACK", 0),
             "data_or_flow_count": diagnosis_counts.get("DATA_OR_FLOW", 0),
             "by_category": cat_stats,
+            "orthogonality_tw_tc": {
+                "pearson_r": round(tw_tc_corr, 4),
+                "type_width_std": round(float(np.std(tw_arr)), 4),
+                "type_contrast_std": round(float(np.std(tc_arr)), 4),
+                "type_width_prompt_traits": f"{sum(1 for t in tw_prompt_traits if t['passed'])}/{len(tw_prompt_traits)}",
+                "type_contrast_prompt_traits": f"{sum(1 for t in tc_prompt_traits if t['passed'])}/{len(tc_prompt_traits)}",
+                "type_width_cf_checks": f"{sum(1 for c in tw_cf_checks if c['passed'])}/{len(tw_cf_checks)}",
+                "type_contrast_cf_checks": f"{sum(1 for c in tc_cf_checks if c['passed'])}/{len(tc_cf_checks)}",
+            },
         },
         "prompts": prompt_results,
         "counterfactuals": cf_results,
@@ -876,12 +1133,15 @@ def main() -> None:
 
     png_ok = False
     if not args.no_png:
-        png_ok = render_png_with_chrome(html_path, png_path)
+        png_ok = render_png_with_chrome(html_path, png_path, n_cards=len(prompt_cards), n_cfs=len(cf_results))
 
-    print("\n=== CAMBIUM OOD EVAL SUMMARY ===")
+    print("\n=== CAMBIUM 33D OOD EVAL SUMMARY ===")
     print(f"Prompts passed:      {prompts_passed}/{len(prompt_results)} ({passed_traits}/{total_traits} traits = {report['summary']['traits_pass_rate']:.1%})")
+    print(f"  Orig 26D traits:   {orig_26d_passed}/{orig_26d_total} ({report['summary']['orig_26d_traits_rate']:.1%})")
+    print(f"  New  7D traits:    {new_7d_passed}/{new_7d_total} ({report['summary']['new_7d_traits_rate']:.1%})")
     print(f"Counterfactuals:     {cf_passed}/{len(cf_results)}")
     print(f"Unseen nudges:       {nudges_passed}/{len(nudge_results)}")
+    print(f"Orthogonality TW/TC: r={tw_tc_corr:+.3f} | TW_traits={report['summary']['orthogonality_tw_tc']['type_width_prompt_traits']} TC_traits={report['summary']['orthogonality_tw_tc']['type_contrast_prompt_traits']} | TW_cf={report['summary']['orthogonality_tw_tc']['type_width_cf_checks']} TC_cf={report['summary']['orthogonality_tw_tc']['type_contrast_cf_checks']}")
     print(f"Failure breakdown:   {diagnosis_counts}")
     print("By category:         " + ", ".join(f"{k}={v['passed']}/{v['total']}" for k, v in cat_stats.items()))
     print(f"Saved report:        {report_path}")

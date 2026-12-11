@@ -91,7 +91,14 @@
         0.68,
         0.0,
         0.9,
-        0.05
+        0.05,
+        0.36,
+        0.46,
+        0.08,
+        -0.45,
+        -0.58,
+        0.82,
+        0.48
       ],
       "prompt": "warmer",
       "expect_preserve": [
@@ -137,7 +144,14 @@
         0.72,
         0.0,
         0.86,
-        0.0
+        0.0,
+        0.96,
+        0.22,
+        0.12,
+        -0.94,
+        -0.32,
+        0.92,
+        0.92
       ],
       "prompt": "more spacious",
       "expect_preserve": [
@@ -179,7 +193,14 @@
         0.48,
         0.46,
         0.36,
-        0.28
+        0.28,
+        0.08,
+        0.5,
+        0.25,
+        0.12,
+        0.22,
+        0.48,
+        0.42
       ],
       "prompt": "switch to dark mode",
       "expect_preserve": [
@@ -222,7 +243,14 @@
         0.36,
         0.5,
         0.16,
-        0.12
+        0.12,
+        0.04,
+        0.5,
+        0.18,
+        0.78,
+        0.76,
+        0.12,
+        0.34
       ],
       "prompt": "keep the colors, switch to monospace",
       "expect_preserve": [
@@ -268,7 +296,14 @@
         0.5,
         0.82,
         0.56,
-        0.88
+        0.88,
+        0.16,
+        0.56,
+        0.38,
+        0.42,
+        0.68,
+        0.54,
+        0.48
       ],
       "prompt": "sharper corners and quieter",
       "expect_preserve": [
@@ -310,7 +345,14 @@
         0.78,
         0.04,
         0.94,
-        0.12
+        0.12,
+        0.68,
+        0.08,
+        0.3,
+        -0.92,
+        -0.25,
+        0.96,
+        0.84
       ],
       "prompt": "put headings in the middle and slow the transitions down",
       "expect_preserve": [
@@ -324,6 +366,102 @@
       ],
       "expect_decrease": [
         "motion_tempo"
+      ]
+    },
+    {
+      "name": "blueprint-grid-cambium",
+      "anchor_id": "cambium-botanical",
+      "z_curr": [
+        0.94,
+        0.52,
+        0.13917,
+        0.99027,
+        0.34,
+        -0.84805,
+        0.52992,
+        0.52,
+        0.42,
+        -0.62,
+        0.48,
+        0.88,
+        0.08,
+        0.62,
+        0.44,
+        0.64,
+        0.68,
+        0.44,
+        0.36,
+        0.24,
+        0.72,
+        0.64,
+        0.48,
+        0.46,
+        0.36,
+        0.28,
+        0.08,
+        0.5,
+        0.25,
+        0.12,
+        0.22,
+        0.48,
+        0.42
+      ],
+      "prompt": "add blueprint grid",
+      "expect_preserve": [
+        "polarity",
+        "voice_serif",
+        "card_material"
+      ],
+      "expect_decrease": [
+        "surface_pattern"
+      ]
+    },
+    {
+      "name": "extended-width-swiss",
+      "anchor_id": "swiss-railway",
+      "z_curr": [
+        1.0,
+        0.96,
+        -0.76604,
+        -0.64279,
+        0.04,
+        0.89101,
+        0.45399,
+        0.95,
+        0.5,
+        0.0,
+        0.04,
+        0.05,
+        0.0,
+        0.0,
+        0.84,
+        0.78,
+        0.18,
+        0.0,
+        0.78,
+        0.0,
+        0.84,
+        0.42,
+        0.72,
+        0.0,
+        0.86,
+        0.0,
+        0.96,
+        0.22,
+        0.12,
+        -0.94,
+        -0.32,
+        0.92,
+        0.92
+      ],
+      "prompt": "extended wide type",
+      "expect_preserve": [
+        "polarity",
+        "layout_structure",
+        "accent_dominance"
+      ],
+      "expect_increase": [
+        "type_width"
       ]
     }
   ]

@@ -98,16 +98,26 @@ def compute_loss(
     v_target = z_target - x_0
     v_pred = model.predict_velocity(x_t, t, flow_cond)
 
-    # Extra weight on high-salience perceptual dims (polarity, hues, accent_chroma, accent_lightness, voice)
+    # Extra weight on high-salience perceptual dims (polarity, hues, accent, voice, and 33D structural/typographic dims)
     perceptual_boost = torch.ones_like(z_target)
-    perceptual_boost[:, 0] = 1.6   # polarity
-    perceptual_boost[:, 4] = 1.25  # bg_chroma
-    perceptual_boost[:, 5] = 1.45  # accent_hue_cos
-    perceptual_boost[:, 6] = 1.45  # accent_hue_sin
-    perceptual_boost[:, 7] = 1.45  # accent_chroma
-    perceptual_boost[:, 8] = 1.45  # accent_lightness
-    perceptual_boost[:, 11] = 1.35 # voice_serif
-    perceptual_boost[:, 12] = 1.35 # type_mono
+    perceptual_boost[:, 0] = 1.65  # polarity
+    perceptual_boost[:, 4] = 1.30  # bg_chroma
+    perceptual_boost[:, 5] = 1.65  # accent_hue_cos
+    perceptual_boost[:, 6] = 1.65  # accent_hue_sin
+    perceptual_boost[:, 7] = 1.50  # accent_chroma
+    perceptual_boost[:, 8] = 1.50  # accent_lightness
+    perceptual_boost[:, 10] = 1.20 # surface_grain
+    perceptual_boost[:, 11] = 1.40 # voice_serif
+    perceptual_boost[:, 12] = 1.40 # type_mono
+    perceptual_boost[:, 21] = 1.25 # density
+    if z_target.shape[-1] >= 33:
+        perceptual_boost[:, 26] = 1.45  # layout_structure
+        perceptual_boost[:, 27] = 1.45  # type_width
+        perceptual_boost[:, 28] = 1.45  # type_contrast
+        perceptual_boost[:, 29] = 1.45  # display_style
+        perceptual_boost[:, 30] = 1.45  # surface_pattern
+        perceptual_boost[:, 31] = 1.45  # card_material
+        perceptual_boost[:, 32] = 1.45  # accent_dominance
 
     dim_weights = (0.15 + 0.85 * mask) * perceptual_boost
     flow_loss = ((v_pred - v_target) ** 2 * dim_weights).mean()
@@ -158,7 +168,7 @@ def evaluate_validation(
                     target_abs_errs.append(float(err[i][touched].mean().item()))
                 if untouched.any():
                     preserve_abs_errs.append(float((z_pred[i] - z_curr[i]).abs()[untouched].mean().item()))
-            elif kind in ("absolute", "compositional", "blend"):
+            elif kind in ("absolute", "multimodal", "blend") or kind.startswith("compositional"):
                 abs_prompt_errs.append(float(err[i].mean().item()))
 
     return {
@@ -185,6 +195,9 @@ def evaluate_probes(
     z_neutral[0, KEY_TO_IDX["bg_hue_sin"]] = 0.0
     z_neutral[0, KEY_TO_IDX["accent_hue_cos"]] = 1.0
     z_neutral[0, KEY_TO_IDX["accent_hue_sin"]] = 0.0
+    z_neutral[0, KEY_TO_IDX["secondary_hue_shift"]] = 0.0
+    z_neutral[0, KEY_TO_IDX["display_style"]] = 0.0
+    z_neutral[0, KEY_TO_IDX["surface_pattern"]] = 0.0
 
     unseen_results = []
     polarity_matches = 0

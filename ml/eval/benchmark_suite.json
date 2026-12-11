@@ -1,6 +1,6 @@
 {
-  "version": "1.0",
-  "description": "Honest out-of-distribution perceptual trait benchmark for Cambium paired models (MiniLM + Flow Head + Resolver).",
+  "version": "2.0",
+  "description": "Honest out-of-distribution 33D perceptual trait benchmark for Cambium paired models (MiniLM + Flow Head + Resolver).",
   "prompts": [
     {
       "id": "pastel-minimalist",
@@ -49,19 +49,24 @@
         { "label": "sharp corners", "metric": "radius", "max": 0.2 },
         { "label": "heavy display weight", "metric": "display_weight", "min": 0.65 },
         { "label": "bold borders", "metric": "border_weight", "min": 0.55 },
-        { "label": "vivid neon accent (C>=0.16)", "metric": "accent_c", "min": 0.16 }
+        { "label": "vivid neon accent (C>=0.16)", "metric": "accent_c", "min": 0.16 },
+        { "label": "uppercase display", "metric": "display_style", "max": -0.35 },
+        { "label": "framed placard material", "metric": "card_material", "min": 0.65 },
+        { "label": "chromatic accent dominance", "metric": "accent_dominance", "min": 0.60 }
       ]
     },
     {
       "id": "monochrome-ink-broadsheet",
       "category": "color_x_style",
       "prompt": "monochrome black and white newspaper",
-      "notes": "Achromatic/near-achromatic ground & restrained accent, editorial serif.",
+      "notes": "Achromatic/near-achromatic ground & restrained accent, editorial serif, multi-column broadsheet.",
       "traits": [
         { "label": "light newsprint ground", "metric": "is_dark", "eq": false },
         { "label": "near-achromatic bg (bg_c<=0.02)", "metric": "bg_c", "max": 0.02 },
         { "label": "muted monochrome accent (accent_c<=0.09)", "metric": "accent_c", "max": 0.09 },
-        { "label": "serif editorial voice", "metric": "serif_active", "eq": true }
+        { "label": "serif editorial voice", "metric": "serif_active", "eq": true },
+        { "label": "multi-column broadsheet layout", "metric": "layout_structure", "min": 0.45 },
+        { "label": "restrained accent dominance", "metric": "accent_dominance", "max": 0.40 }
       ]
     },
     {
@@ -130,7 +135,8 @@
       "traits": [
         { "label": "dark ground", "metric": "is_dark", "eq": true },
         { "label": "serif vintage voice", "metric": "serif_active", "eq": true },
-        { "label": "warm accent (15-95)", "metric": "accent_h", "hue_ranges": [[15, 95]] }
+        { "label": "warm accent (15-95)", "metric": "accent_h", "hue_ranges": [[15, 95]] },
+        { "label": "tonal studio wash", "metric": "surface_pattern", "min": 0.25 }
       ]
     },
     {
@@ -175,7 +181,9 @@
         { "label": "light ground", "metric": "is_dark", "eq": false },
         { "label": "sans/mono voice", "metric": "serif_active", "eq": false },
         { "label": "high monospace axis", "metric": "type_mono", "min": 0.55 },
-        { "label": "sharp geometry", "metric": "radius", "max": 0.25 }
+        { "label": "sharp geometry", "metric": "radius", "max": 0.25 },
+        { "label": "multi-column grid layout", "metric": "layout_structure", "min": 0.45 },
+        { "label": "drafting grid surface", "metric": "surface_pattern", "max": -0.15 }
       ]
     },
     {
@@ -199,18 +207,22 @@
         { "label": "light ivory ground", "metric": "is_dark", "eq": false },
         { "label": "serif voice", "metric": "serif_active", "eq": true },
         { "label": "light/hairline display weight", "metric": "display_weight", "max": 0.45 },
-        { "label": "spacious layout", "metric": "density", "min": 0.55 }
+        { "label": "spacious layout", "metric": "density", "min": 0.55 },
+        { "label": "flush editorial material", "metric": "card_material", "max": 0.35 },
+        { "label": "italic display style", "metric": "display_style", "min": 0.30 }
       ]
     },
     {
       "id": "heavy-industrial-zine",
       "category": "type_x_structure",
       "prompt": "heavy brutalist industrial poster",
-      "notes": "Bold heavy display type, sharp corners, strong ink borders.",
+      "notes": "Bold heavy display type, sharp corners, strong ink borders, uppercase framed placard.",
       "traits": [
         { "label": "heavy display weight", "metric": "display_weight", "min": 0.65 },
         { "label": "sharp corners", "metric": "radius", "max": 0.2 },
-        { "label": "bold borders", "metric": "border_weight", "min": 0.55 }
+        { "label": "bold borders", "metric": "border_weight", "min": 0.55 },
+        { "label": "uppercase display", "metric": "display_style", "max": -0.35 },
+        { "label": "framed placard material", "metric": "card_material", "min": 0.65 }
       ]
     },
     {
@@ -325,7 +337,115 @@
       "traits": [
         { "label": "light vintage paper", "metric": "is_dark", "eq": false },
         { "label": "mustard/ochre accent hue (65-110)", "metric": "accent_h", "hue_ranges": [[65, 110]] },
-        { "label": "tactile print grain", "metric": "surface_grain", "min": 0.25 }
+        { "label": "tactile print grain", "metric": "surface_grain", "min": 0.25 },
+        { "label": "paired editorial typography", "metric": "type_contrast", "min": 0.42 }
+      ]
+    },
+    {
+      "id": "condensed-swiss-poster",
+      "category": "architecture_33d",
+      "prompt": "condensed uppercase Swiss exhibition poster",
+      "notes": "Tests condensed Archivo width, tracked uppercase, broadsheet layout, chromatic poster framing.",
+      "traits": [
+        { "label": "light gallery ground", "metric": "is_dark", "eq": false },
+        { "label": "condensed display width", "metric": "type_width", "max": 0.30 },
+        { "label": "uppercase display style", "metric": "display_style", "max": -0.40 },
+        { "label": "multi-column Swiss grid", "metric": "layout_structure", "min": 0.55 },
+        { "label": "chromatic accent framing", "metric": "accent_dominance", "min": 0.62 }
+      ]
+    },
+    {
+      "id": "extended-motorsport-hud",
+      "category": "architecture_33d",
+      "prompt": "wide extended dark motorsport telemetry display",
+      "notes": "Tests extended wide Archivo display, dark ground, uppercase technical placard.",
+      "traits": [
+        { "label": "dark telemetry ground", "metric": "is_dark", "eq": true },
+        { "label": "extended wide display type", "metric": "type_width", "min": 0.72 },
+        { "label": "uppercase display style", "metric": "display_style", "max": -0.35 },
+        { "label": "framed placard cards", "metric": "card_material", "min": 0.62 }
+      ]
+    },
+    {
+      "id": "paired-editorial-spread",
+      "category": "architecture_33d",
+      "prompt": "two-column literary review pairing serif headlines with clean sans body",
+      "notes": "Tests split 2-column layout and paired display/body contrast without extreme width.",
+      "traits": [
+        { "label": "light editorial ground", "metric": "is_dark", "eq": false },
+        { "label": "two-column layout structure", "metric": "layout_structure", "min": 0.38 },
+        { "label": "paired editorial font contrast", "metric": "type_contrast", "min": 0.55 },
+        { "label": "serif display voice", "metric": "serif_active", "eq": true }
+      ]
+    },
+    {
+      "id": "italic-wine-monograph",
+      "category": "architecture_33d",
+      "prompt": "expressive italic burgundy vineyard monograph",
+      "notes": "Tests italic Fraunces serif display and flush unboxed monograph material.",
+      "traits": [
+        { "label": "serif editorial voice", "metric": "serif_active", "eq": true },
+        { "label": "italic display style", "metric": "display_style", "min": 0.35 },
+        { "label": "flush editorial material", "metric": "card_material", "max": 0.35 }
+      ]
+    },
+    {
+      "id": "drafting-cad-blueprint",
+      "category": "architecture_33d",
+      "prompt": "architectural engineering blueprint with drafting grid lines",
+      "notes": "Tests negative surface_pattern drafting grid, dark blueprint ground, mono voice, multi-col.",
+      "traits": [
+        { "label": "dark blueprint ground", "metric": "is_dark", "eq": true },
+        { "label": "drafting grid surface", "metric": "surface_pattern", "max": -0.45 },
+        { "label": "monospace technical voice", "metric": "type_mono", "min": 0.45 },
+        { "label": "multi-column architectural grid", "metric": "layout_structure", "min": 0.50 }
+      ]
+    },
+    {
+      "id": "studio-wash-gallery",
+      "category": "architecture_33d",
+      "prompt": "moody dark studio vignette portrait gallery",
+      "notes": "Tests positive surface_pattern tonal wash, dark ground, flush/quiet gallery restraint.",
+      "traits": [
+        { "label": "dark gallery ground", "metric": "is_dark", "eq": true },
+        { "label": "tonal studio wash", "metric": "surface_pattern", "min": 0.35 },
+        { "label": "quiet flush/tonal material", "metric": "card_material", "max": 0.42 },
+        { "label": "restrained accent dominance", "metric": "accent_dominance", "max": 0.45 }
+      ]
+    },
+    {
+      "id": "flush-whispered-essay",
+      "category": "architecture_33d",
+      "prompt": "unboxed flush editorial essay with whispered subtle accent",
+      "notes": "Tests flush card material, whispered CTA-only accent, single-column monograph.",
+      "traits": [
+        { "label": "light essay ground", "metric": "is_dark", "eq": false },
+        { "label": "flush editorial material", "metric": "card_material", "max": 0.30 },
+        { "label": "whispered accent dominance", "metric": "accent_dominance", "max": 0.30 },
+        { "label": "single-column layout", "metric": "layout_structure", "max": 0.35 }
+      ]
+    },
+    {
+      "id": "chromatic-placard-catalog",
+      "category": "architecture_33d",
+      "prompt": "bold chromatic exhibition placard with strong accent framing",
+      "notes": "Tests framed placard cards, strong chromatic accent dominance, uppercase signage.",
+      "traits": [
+        { "label": "framed placard material", "metric": "card_material", "min": 0.72 },
+        { "label": "chromatic accent dominance", "metric": "accent_dominance", "min": 0.68 },
+        { "label": "uppercase display style", "metric": "display_style", "max": -0.35 }
+      ]
+    },
+    {
+      "id": "broadsheet-financial-grid",
+      "category": "architecture_33d",
+      "prompt": "dense multi-column broadsheet financial journal",
+      "notes": "Tests high layout_structure broadsheet grid, dense editorial serif.",
+      "traits": [
+        { "label": "light newsprint ground", "metric": "is_dark", "eq": false },
+        { "label": "broadsheet grid layout", "metric": "layout_structure", "min": 0.65 },
+        { "label": "compact editorial density", "metric": "density", "max": 0.52 },
+        { "label": "serif editorial voice", "metric": "serif_active", "eq": true }
       ]
     }
   ],
@@ -403,6 +523,75 @@
         { "label": "increases corner radius (+0.20)", "type": "delta_min", "metric": "radius", "min_delta": 0.20 },
         { "label": "increases organic softness (+0.15)", "type": "delta_min", "metric": "type_organic", "min_delta": 0.15 }
       ]
+    },
+    {
+      "id": "condensed-vs-extended",
+      "base": "condensed grotesque poster",
+      "modified": "extended wide grotesque poster",
+      "checks": [
+        { "label": "base is condensed (<=0.35)", "type": "base_max", "metric": "type_width", "max": 0.35 },
+        { "label": "modified is extended (>=0.72)", "type": "modified_min", "metric": "type_width", "min": 0.72 },
+        { "label": "width delta >= +0.40", "type": "delta_min", "metric": "type_width", "min_delta": 0.40 }
+      ]
+    },
+    {
+      "id": "uppercase-vs-italic",
+      "base": "uppercase architectural exhibition",
+      "modified": "italic architectural exhibition",
+      "checks": [
+        { "label": "base is uppercase (<=-0.35)", "type": "base_max", "metric": "display_style", "max": -0.35 },
+        { "label": "modified is italic (>=0.35)", "type": "modified_min", "metric": "display_style", "min": 0.35 },
+        { "label": "style delta >= +0.70", "type": "delta_min", "metric": "display_style", "min_delta": 0.70 }
+      ]
+    },
+    {
+      "id": "flat-vs-blueprint-grid",
+      "base": "clean flat technical manual",
+      "modified": "drafting blueprint grid technical manual",
+      "checks": [
+        { "label": "modified has drafting grid (<=-0.35)", "type": "modified_max", "metric": "surface_pattern", "max": -0.35 },
+        { "label": "pattern shifts negative (<=-0.25)", "type": "delta_max", "metric": "surface_pattern", "max_delta": -0.25 }
+      ]
+    },
+    {
+      "id": "flush-vs-placard",
+      "base": "unboxed flush museum monograph",
+      "modified": "framed placard museum monograph",
+      "checks": [
+        { "label": "base is flush (<=0.35)", "type": "base_max", "metric": "card_material", "max": 0.35 },
+        { "label": "modified is placard (>=0.68)", "type": "modified_min", "metric": "card_material", "min": 0.68 },
+        { "label": "material delta >= +0.35", "type": "delta_min", "metric": "card_material", "min_delta": 0.35 }
+      ]
+    },
+    {
+      "id": "single-vs-twocol",
+      "base": "single-column botanical essay",
+      "modified": "two-column spread botanical essay",
+      "checks": [
+        { "label": "base is single-col (<=0.35)", "type": "base_max", "metric": "layout_structure", "max": 0.35 },
+        { "label": "modified is split/multi-col (>=0.42)", "type": "modified_min", "metric": "layout_structure", "min": 0.42 },
+        { "label": "layout delta >= +0.22", "type": "delta_min", "metric": "layout_structure", "min_delta": 0.22 }
+      ]
+    },
+    {
+      "id": "unified-vs-paired",
+      "base": "unified single-font gallery site",
+      "modified": "paired contrasting serif and sans gallery site",
+      "checks": [
+        { "label": "base is unified (<=0.38)", "type": "base_max", "metric": "type_contrast", "max": 0.38 },
+        { "label": "modified is paired (>=0.60)", "type": "modified_min", "metric": "type_contrast", "min": 0.60 },
+        { "label": "contrast delta >= +0.28", "type": "delta_min", "metric": "type_contrast", "min_delta": 0.28 }
+      ]
+    },
+    {
+      "id": "whispered-vs-chromatic",
+      "base": "whispered minimal accent studio",
+      "modified": "bold chromatic poster framing studio",
+      "checks": [
+        { "label": "base is whispered (<=0.35)", "type": "base_max", "metric": "accent_dominance", "max": 0.35 },
+        { "label": "modified is chromatic (>=0.65)", "type": "modified_min", "metric": "accent_dominance", "min": 0.65 },
+        { "label": "dominance delta >= +0.35", "type": "delta_min", "metric": "accent_dominance", "min_delta": 0.35 }
+      ]
     }
   ],
   "unseen_nudges": [
@@ -461,6 +650,55 @@
       "prompt": "flip to dark mode, keep the typography",
       "expect_decrease": ["polarity"],
       "expect_preserve": ["voice_serif", "type_mono", "display_weight"]
+    },
+    {
+      "id": "nudge-two-col",
+      "anchor_id": "cambium-botanical",
+      "prompt": "switch to a two-column spread",
+      "expect_increase": ["layout_structure"],
+      "expect_preserve": ["polarity", "voice_serif", "accent_chroma"]
+    },
+    {
+      "id": "nudge-extended-width",
+      "anchor_id": "swiss-railway",
+      "prompt": "stretch headlines to ultra-wide extended width",
+      "expect_increase": ["type_width"],
+      "expect_preserve": ["polarity", "layout_structure", "accent_dominance"]
+    },
+    {
+      "id": "nudge-paired-fonts",
+      "anchor_id": "monastic-stone",
+      "prompt": "pair contrasting display and body fonts",
+      "expect_increase": ["type_contrast"],
+      "expect_preserve": ["polarity", "layout_structure", "card_material"]
+    },
+    {
+      "id": "nudge-italic-display",
+      "anchor_id": "hifi-manual-1974",
+      "prompt": "switch display titles to expressive italic",
+      "expect_increase": ["display_style"],
+      "expect_preserve": ["polarity", "type_mono", "layout_structure"]
+    },
+    {
+      "id": "nudge-blueprint-grid",
+      "anchor_id": "cambium-botanical",
+      "prompt": "overlay a subtle drafting grid",
+      "expect_decrease": ["surface_pattern"],
+      "expect_preserve": ["polarity", "voice_serif", "card_material"]
+    },
+    {
+      "id": "nudge-flush-cards",
+      "anchor_id": "brutalist-concrete",
+      "prompt": "unbox the cards into flush editorial rules",
+      "expect_decrease": ["card_material"],
+      "expect_preserve": ["polarity", "display_weight", "accent_dominance"]
+    },
+    {
+      "id": "nudge-chromatic-rules",
+      "anchor_id": "monastic-stone",
+      "prompt": "boost chromatic accent framing on rules",
+      "expect_increase": ["accent_dominance"],
+      "expect_preserve": ["polarity", "layout_structure", "surface_pattern"]
     }
   ]
 }

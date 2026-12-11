@@ -6,13 +6,14 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from .genome import GENOME_DIM, KEY_TO_IDX
+from .genome import FIELD_RANGES, GENOME_DIM, KEY_TO_IDX
 
 BG_COS_IDX = KEY_TO_IDX["bg_hue_cos"]
 BG_SIN_IDX = KEY_TO_IDX["bg_hue_sin"]
 AC_COS_IDX = KEY_TO_IDX["accent_hue_cos"]
 AC_SIN_IDX = KEY_TO_IDX["accent_hue_sin"]
 SEC_SHIFT_IDX = KEY_TO_IDX["secondary_hue_shift"]
+SIGNED_INDICES = {i for i, (lo, _hi) in enumerate(FIELD_RANGES) if lo < 0.0}
 
 
 def sinusoidal_time_embedding(t: torch.Tensor, dim: int = 32) -> torch.Tensor:
@@ -112,10 +113,9 @@ class CambiumFlowModel(nn.Module):
     def project_genome(z: torch.Tensor) -> torch.Tensor:
         """Clamp scalar dimensions to schema ranges and unit-normalize circular hue pairs."""
         out = z.clone()
-        # Most dims live in [0, 1]; secondary_hue_shift and hue cos/sin live in [-1, 1]
-        signed = {BG_COS_IDX, BG_SIN_IDX, AC_COS_IDX, AC_SIN_IDX, SEC_SHIFT_IDX}
-        for i in range(GENOME_DIM):
-            if i in signed:
+        dim = out.shape[-1]
+        for i in range(dim):
+            if i in SIGNED_INDICES:
                 out[..., i] = out[..., i].clamp(-1.0, 1.0)
             else:
                 out[..., i] = out[..., i].clamp(0.0, 1.0)

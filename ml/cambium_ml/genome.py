@@ -53,8 +53,19 @@ def normalize_unit(cos_v: float, sin_v: float) -> tuple[float, float]:
     return cos_v / length, sin_v / length
 
 
+NEUTRAL_DEFAULTS: dict[str, float] = {
+    "layout_structure": 0.08,
+    "type_width": 0.5,
+    "type_contrast": 0.25,
+    "display_style": 0.0,
+    "surface_pattern": 0.0,
+    "card_material": 0.5,
+    "accent_dominance": 0.45,
+}
+
+
 def friendly_to_vector(d: dict[str, float]) -> np.ndarray:
-    """Pack a friendly dict (with bg_hue_deg / accent_hue_deg) into a 26-float vector."""
+    """Pack a friendly dict (with bg_hue_deg / accent_hue_deg) into a GENOME_DIM-float vector."""
     vec = np.zeros(GENOME_DIM, dtype=np.float32)
     bg_cos, bg_sin = deg_to_unit(d["bg_hue_deg"])
     ac_cos, ac_sin = deg_to_unit(d["accent_hue_deg"])
@@ -64,7 +75,12 @@ def friendly_to_vector(d: dict[str, float]) -> np.ndarray:
     expanded["accent_hue_cos"] = ac_cos
     expanded["accent_hue_sin"] = ac_sin
     for i, key in enumerate(GENOME_KEYS):
-        vec[i] = float(expanded[key])
+        if key in expanded:
+            vec[i] = float(expanded[key])
+        elif key in NEUTRAL_DEFAULTS:
+            vec[i] = NEUTRAL_DEFAULTS[key]
+        else:
+            raise KeyError(f"Missing required genome key: {key}")
     return clamp_vector(vec)
 
 

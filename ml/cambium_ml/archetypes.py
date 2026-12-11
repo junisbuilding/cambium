@@ -51,6 +51,13 @@ def _g(
     alignment: float,
     motion_tempo: float,
     motion_bounce: float,
+    layout_structure: float,
+    type_width: float,
+    type_contrast: float,
+    display_style: float,
+    surface_pattern: float,
+    card_material: float,
+    accent_dominance: float,
 ) -> dict[str, float]:
     return {
         "polarity": polarity,
@@ -77,6 +84,13 @@ def _g(
         "alignment": alignment,
         "motion_tempo": motion_tempo,
         "motion_bounce": motion_bounce,
+        "layout_structure": layout_structure,
+        "type_width": type_width,
+        "type_contrast": type_contrast,
+        "display_style": display_style,
+        "surface_pattern": surface_pattern,
+        "card_material": card_material,
+        "accent_dominance": accent_dominance,
     }
 
 
@@ -161,6 +175,8 @@ GOLDEN_EXTRA_PHRASES: dict[str, tuple[str, ...]] = {
         "structural CAD blueprint",
         "naval architecture plans",
         "industrial drafting board",
+        "dark blue engineering blueprint grid",
+        "blueprint schematic with fine grid lines",
     ),
     "haute-editorial": (
         "haute editorial",
@@ -224,6 +240,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.54, type_scale=0.38, tracking_leading=0.38,
             radius=0.22, border_weight=0.46, elevation=0.22, ornament_rules=0.52,
             density=0.46, measure=0.64, alignment=0.04, motion_tempo=0.82, motion_bounce=0.04,
+            layout_structure=0.58, type_width=0.44, type_contrast=0.16, display_style=-0.52,
+            surface_pattern=-0.38, card_material=0.72, accent_dominance=0.58,
         ),
     ),
     Archetype(
@@ -244,6 +262,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.66, type_scale=0.44, tracking_leading=0.42,
             radius=0.06, border_weight=0.72, elevation=0.12, ornament_rules=0.86,
             density=0.32, measure=0.72, alignment=0.02, motion_tempo=0.84, motion_bounce=0.04,
+            layout_structure=0.84, type_width=0.38, type_contrast=0.18, display_style=-0.82,
+            surface_pattern=-0.78, card_material=0.86, accent_dominance=0.56,
         ),
     ),
     Archetype(
@@ -256,6 +276,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             "quiet Stockholm coffee shop",
             "soft Danish interior design",
             "clean warm minimalist Nordic home",
+            "artisan Scandinavian sourdough cafe menu",
+            "warm Nordic pastry and coffee shop",
         ),
         genome=_g(
             polarity=0.95, ground_depth=0.6, bg_hue_deg=74, bg_chroma=0.26,
@@ -264,6 +286,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.38, type_scale=0.52, tracking_leading=0.72,
             radius=0.58, border_weight=0.24, elevation=0.28, ornament_rules=0.36,
             density=0.8, measure=0.48, alignment=0.44, motion_tempo=0.32, motion_bounce=0.22,
+            layout_structure=0.14, type_width=0.52, type_contrast=0.68, display_style=0.16,
+            surface_pattern=0.34, card_material=0.38, accent_dominance=0.26,
         ),
     ),
     Archetype(
@@ -284,6 +308,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.48, type_scale=0.92, tracking_leading=0.84,
             radius=0.04, border_weight=0.66, elevation=0.38, ornament_rules=0.98,
             density=0.76, measure=0.46, alignment=0.96, motion_tempo=0.34, motion_bounce=0.08,
+            layout_structure=0.18, type_width=0.28, type_contrast=0.44, display_style=-0.84,
+            surface_pattern=0.68, card_material=0.82, accent_dominance=0.78,
         ),
     ),
     Archetype(
@@ -304,6 +330,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.32, type_scale=0.58, tracking_leading=0.82,
             radius=0.3, border_weight=0.24, elevation=0.14, ornament_rules=0.62,
             density=0.82, measure=0.34, alignment=0.48, motion_tempo=0.22, motion_bounce=0.1,
+            layout_structure=0.06, type_width=0.50, type_contrast=0.24, display_style=0.32,
+            surface_pattern=0.22, card_material=0.14, accent_dominance=0.28,
         ),
     ),
     Archetype(
@@ -324,6 +352,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.54, type_scale=0.7, tracking_leading=0.62,
             radius=0.64, border_weight=0.32, elevation=0.32, ornament_rules=0.58,
             density=0.66, measure=0.48, alignment=0.5, motion_tempo=0.3, motion_bounce=0.24,
+            layout_structure=0.44, type_width=0.54, type_contrast=0.64, display_style=0.46,
+            surface_pattern=0.54, card_material=0.36, accent_dominance=0.52,
         ),
     ),
     Archetype(
@@ -344,6 +374,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.36, type_scale=0.6, tracking_leading=0.7,
             radius=0.74, border_weight=0.28, elevation=0.68, ornament_rules=0.34,
             density=0.72, measure=0.56, alignment=0.46, motion_tempo=0.22, motion_bounce=0.34,
+            layout_structure=0.22, type_width=0.78, type_contrast=0.28, display_style=0.12,
+            surface_pattern=0.86, card_material=0.46, accent_dominance=0.62,
         ),
     ),
     Archetype(
@@ -364,6 +396,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.98, type_scale=0.94, tracking_leading=0.12,
             radius=0.0, border_weight=0.96, elevation=0.84, ornament_rules=0.9,
             density=0.24, measure=0.7, alignment=0.04, motion_tempo=0.9, motion_bounce=0.06,
+            layout_structure=0.92, type_width=0.14, type_contrast=0.22, display_style=-0.96,
+            surface_pattern=-0.24, card_material=0.94, accent_dominance=0.96,
         ),
     ),
     Archetype(
@@ -384,6 +418,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.68, type_scale=0.28, tracking_leading=0.32,
             radius=0.06, border_weight=0.84, elevation=0.76, ornament_rules=0.56,
             density=0.2, measure=0.62, alignment=0.02, motion_tempo=0.96, motion_bounce=0.0,
+            layout_structure=0.56, type_width=0.46, type_contrast=0.10, display_style=-0.42,
+            surface_pattern=-0.52, card_material=0.90, accent_dominance=0.36,
         ),
     ),
     Archetype(
@@ -404,6 +440,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.58, type_scale=0.42, tracking_leading=0.42,
             radius=0.34, border_weight=0.54, elevation=0.3, ornament_rules=0.66,
             density=0.4, measure=0.64, alignment=0.06, motion_tempo=0.86, motion_bounce=0.46,
+            layout_structure=0.78, type_width=0.42, type_contrast=0.18, display_style=-0.64,
+            surface_pattern=-0.64, card_material=0.84, accent_dominance=0.76,
         ),
     ),
     Archetype(
@@ -424,6 +462,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.64, type_scale=0.76, tracking_leading=0.76,
             radius=0.52, border_weight=0.5, elevation=0.66, ornament_rules=0.72,
             density=0.58, measure=0.56, alignment=0.88, motion_tempo=0.28, motion_bounce=0.52,
+            layout_structure=0.48, type_width=0.86, type_contrast=0.74, display_style=0.64,
+            surface_pattern=0.72, card_material=0.72, accent_dominance=0.82,
         ),
     ),
     Archetype(
@@ -444,6 +484,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.46, type_scale=0.34, tracking_leading=0.48,
             radius=0.24, border_weight=0.36, elevation=0.12, ornament_rules=0.24,
             density=0.56, measure=0.74, alignment=0.02, motion_tempo=0.8, motion_bounce=0.0,
+            layout_structure=0.76, type_width=0.52, type_contrast=0.12, display_style=-0.38,
+            surface_pattern=-0.58, card_material=0.56, accent_dominance=0.34,
         ),
     ),
     Archetype(
@@ -464,6 +506,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.62, type_scale=0.66, tracking_leading=0.54,
             radius=0.36, border_weight=0.44, elevation=0.28, ornament_rules=0.74,
             density=0.54, measure=0.46, alignment=0.56, motion_tempo=0.38, motion_bounce=0.24,
+            layout_structure=0.42, type_width=0.48, type_contrast=0.62, display_style=0.54,
+            surface_pattern=0.64, card_material=0.26, accent_dominance=0.44,
         ),
     ),
     Archetype(
@@ -484,6 +528,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.98, type_scale=0.9, tracking_leading=0.14,
             radius=0.0, border_weight=0.88, elevation=0.74, ornament_rules=0.54,
             density=0.24, measure=0.74, alignment=0.04, motion_tempo=0.96, motion_bounce=0.44,
+            layout_structure=0.82, type_width=0.94, type_contrast=0.24, display_style=-0.94,
+            surface_pattern=-0.46, card_material=0.92, accent_dominance=0.94,
         ),
     ),
     Archetype(
@@ -504,6 +550,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.52, type_scale=0.66, tracking_leading=0.64,
             radius=0.82, border_weight=0.3, elevation=0.46, ornament_rules=0.66,
             density=0.72, measure=0.56, alignment=0.46, motion_tempo=0.48, motion_bounce=0.62,
+            layout_structure=0.46, type_width=0.58, type_contrast=0.68, display_style=0.36,
+            surface_pattern=0.58, card_material=0.44, accent_dominance=0.56,
         ),
     ),
     Archetype(
@@ -524,6 +572,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.74, type_scale=0.82, tracking_leading=0.46,
             radius=0.04, border_weight=0.58, elevation=0.64, ornament_rules=0.8,
             density=0.52, measure=0.42, alignment=0.18, motion_tempo=0.3, motion_bounce=0.04,
+            layout_structure=0.16, type_width=0.36, type_contrast=0.52, display_style=0.68,
+            surface_pattern=0.84, card_material=0.18, accent_dominance=0.58,
         ),
     ),
     Archetype(
@@ -538,12 +588,14 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             "soft warm meringue and gold typography",
         ),
         genome=_g(
-            polarity=0.97, ground_depth=0.64, bg_hue_deg=44, bg_chroma=0.62,
+            polarity=0.97, ground_depth=0.64, bg_hue_deg=58, bg_chroma=0.58,
             accent_hue_deg=8, accent_chroma=0.52, accent_lightness=0.84, secondary_hue_shift=0.76,
             surface_grain=0.28, voice_serif=0.96, type_mono=0.0, type_organic=0.82,
             display_weight=0.34, type_scale=0.74, tracking_leading=0.72,
             radius=0.76, border_weight=0.26, elevation=0.34, ornament_rules=0.88,
             density=0.76, measure=0.42, alignment=0.92, motion_tempo=0.34, motion_bounce=0.48,
+            layout_structure=0.12, type_width=0.50, type_contrast=0.76, display_style=0.78,
+            surface_pattern=0.44, card_material=0.22, accent_dominance=0.38,
         ),
     ),
     Archetype(
@@ -564,6 +616,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.42, type_scale=0.46, tracking_leading=0.66,
             radius=0.04, border_weight=0.34, elevation=0.0, ornament_rules=0.76,
             density=0.58, measure=0.56, alignment=0.06, motion_tempo=0.42, motion_bounce=0.0,
+            layout_structure=0.06, type_width=0.50, type_contrast=0.12, display_style=0.04,
+            surface_pattern=0.0, card_material=0.04, accent_dominance=0.16,
         ),
     ),
     Archetype(
@@ -584,6 +638,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.34, type_scale=0.72, tracking_leading=0.74,
             radius=0.14, border_weight=0.32, elevation=0.54, ornament_rules=0.48,
             density=0.74, measure=0.62, alignment=0.24, motion_tempo=0.68, motion_bounce=0.04,
+            layout_structure=0.52, type_width=0.90, type_contrast=0.20, display_style=-0.78,
+            surface_pattern=0.52, card_material=0.74, accent_dominance=0.62,
         ),
     ),
     Archetype(
@@ -604,6 +660,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.78, type_scale=0.74, tracking_leading=0.44,
             radius=0.68, border_weight=0.42, elevation=0.44, ornament_rules=0.52,
             density=0.56, measure=0.54, alignment=0.52, motion_tempo=0.5, motion_bounce=0.78,
+            layout_structure=0.54, type_width=0.26, type_contrast=0.72, display_style=-0.44,
+            surface_pattern=0.48, card_material=0.62, accent_dominance=0.74,
         ),
     ),
     Archetype(
@@ -616,6 +674,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             "warm orange-amber CRT spaceship monitor",
             "dense orbital flight telemetry dark screen",
             "cassette futurism amber terminal",
+            "glowing amber naval radar console",
+            "dark amber instrumentation scope",
         ),
         genome=_g(
             polarity=0.04, ground_depth=0.9, bg_hue_deg=60, bg_chroma=0.28,
@@ -624,6 +684,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.58, type_scale=0.36, tracking_leading=0.36,
             radius=0.04, border_weight=0.66, elevation=0.14, ornament_rules=0.78,
             density=0.22, measure=0.78, alignment=0.02, motion_tempo=0.92, motion_bounce=0.04,
+            layout_structure=0.86, type_width=0.64, type_contrast=0.10, display_style=-0.84,
+            surface_pattern=-0.92, card_material=0.88, accent_dominance=0.72,
         ),
     ),
     Archetype(
@@ -644,6 +706,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.86, type_scale=0.78, tracking_leading=0.24,
             radius=0.12, border_weight=0.84, elevation=0.54, ornament_rules=0.86,
             density=0.46, measure=0.62, alignment=0.08, motion_tempo=0.74, motion_bounce=0.36,
+            layout_structure=0.88, type_width=0.32, type_contrast=0.20, display_style=-0.76,
+            surface_pattern=-0.28, card_material=0.86, accent_dominance=0.90,
         ),
     ),
     Archetype(
@@ -664,6 +728,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.44, type_scale=0.84, tracking_leading=0.72,
             radius=0.62, border_weight=0.46, elevation=0.42, ornament_rules=0.98,
             density=0.72, measure=0.46, alignment=0.88, motion_tempo=0.24, motion_bounce=0.22,
+            layout_structure=0.14, type_width=0.48, type_contrast=0.64, display_style=0.84,
+            surface_pattern=0.78, card_material=0.20, accent_dominance=0.54,
         ),
     ),
     Archetype(
@@ -684,6 +750,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.42, type_scale=0.58, tracking_leading=0.76,
             radius=0.44, border_weight=0.28, elevation=0.32, ornament_rules=0.48,
             density=0.74, measure=0.48, alignment=0.42, motion_tempo=0.22, motion_bounce=0.14,
+            layout_structure=0.18, type_width=0.50, type_contrast=0.42, display_style=0.28,
+            surface_pattern=0.66, card_material=0.28, accent_dominance=0.32,
         ),
     ),
     Archetype(
@@ -704,6 +772,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.78, type_scale=0.84, tracking_leading=0.36,
             radius=0.0, border_weight=0.64, elevation=0.0, ornament_rules=0.94,
             density=0.32, measure=0.46, alignment=0.04, motion_tempo=0.64, motion_bounce=0.0,
+            layout_structure=0.94, type_width=0.34, type_contrast=0.78, display_style=-0.16,
+            surface_pattern=0.0, card_material=0.08, accent_dominance=0.18,
         ),
     ),
     Archetype(
@@ -718,6 +788,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             "warm soulful late night music",
             "dim-lit vintage cocktail lounge",
             "low-lit prohibition parlor after dark",
+            "underground prohibition cocktail speakeasy",
+            "velvet candlelit cocktail bar menu",
         ),
         genome=_g(
             polarity=0.07, ground_depth=0.58, bg_hue_deg=352, bg_chroma=0.62,
@@ -726,6 +798,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.52, type_scale=0.76, tracking_leading=0.68,
             radius=0.48, border_weight=0.32, elevation=0.48, ornament_rules=0.72,
             density=0.66, measure=0.44, alignment=0.52, motion_tempo=0.2, motion_bounce=0.32,
+            layout_structure=0.20, type_width=0.50, type_contrast=0.66, display_style=0.74,
+            surface_pattern=0.82, card_material=0.18, accent_dominance=0.48,
         ),
     ),
     Archetype(
@@ -746,6 +820,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.48, type_scale=0.54, tracking_leading=0.52,
             radius=0.84, border_weight=0.22, elevation=0.64, ornament_rules=0.22,
             density=0.7, measure=0.6, alignment=0.38, motion_tempo=0.58, motion_bounce=0.36,
+            layout_structure=0.46, type_width=0.76, type_contrast=0.16, display_style=-0.08,
+            surface_pattern=0.44, card_material=0.54, accent_dominance=0.44,
         ),
     ),
     Archetype(
@@ -766,6 +842,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.86, type_scale=0.72, tracking_leading=0.42,
             radius=1.0, border_weight=0.62, elevation=0.62, ornament_rules=0.48,
             density=0.54, measure=0.54, alignment=0.84, motion_tempo=0.74, motion_bounce=1.0,
+            layout_structure=0.48, type_width=0.64, type_contrast=0.34, display_style=-0.28,
+            surface_pattern=0.38, card_material=0.78, accent_dominance=0.84,
         ),
     ),
     Archetype(
@@ -786,6 +864,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.42, type_scale=0.64, tracking_leading=0.7,
             radius=0.32, border_weight=0.22, elevation=0.28, ornament_rules=0.54,
             density=0.74, measure=0.48, alignment=0.48, motion_tempo=0.28, motion_bounce=0.2,
+            layout_structure=0.44, type_width=0.50, type_contrast=0.78, display_style=0.56,
+            surface_pattern=0.52, card_material=0.22, accent_dominance=0.36,
         ),
     ),
     Archetype(
@@ -806,6 +886,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.24, type_scale=0.68, tracking_leading=0.88,
             radius=0.04, border_weight=0.16, elevation=0.04, ornament_rules=0.28,
             density=0.98, measure=0.44, alignment=0.48, motion_tempo=0.18, motion_bounce=0.0,
+            layout_structure=0.10, type_width=0.54, type_contrast=0.18, display_style=-0.22,
+            surface_pattern=0.0, card_material=0.08, accent_dominance=0.10,
         ),
     ),
     Archetype(
@@ -818,6 +900,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             "ornate historic chronicle with large drop caps",
             "ancient library vellum codex",
             "ceremonial abbey scripture",
+            "warm sepia antiquarian ledger book",
+            "textured aged paper archival index",
         ),
         genome=_g(
             polarity=0.87, ground_depth=0.2, bg_hue_deg=78, bg_chroma=0.58,
@@ -826,6 +910,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.68, type_scale=0.88, tracking_leading=0.62,
             radius=0.08, border_weight=0.64, elevation=0.22, ornament_rules=1.0,
             density=0.62, measure=0.38, alignment=0.88, motion_tempo=0.18, motion_bounce=0.04,
+            layout_structure=0.08, type_width=0.48, type_contrast=0.26, display_style=0.72,
+            surface_pattern=0.42, card_material=0.14, accent_dominance=0.58,
         ),
     ),
     Archetype(
@@ -846,6 +932,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.66, type_scale=0.68, tracking_leading=0.54,
             radius=0.86, border_weight=0.28, elevation=0.48, ornament_rules=0.48,
             density=0.64, measure=0.56, alignment=0.58, motion_tempo=0.62, motion_bounce=0.82,
+            layout_structure=0.50, type_width=0.58, type_contrast=0.62, display_style=0.24,
+            surface_pattern=0.46, card_material=0.56, accent_dominance=0.72,
         ),
     ),
     Archetype(
@@ -866,6 +954,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.32, type_scale=0.68, tracking_leading=0.82,
             radius=0.42, border_weight=0.26, elevation=0.56, ornament_rules=0.42,
             density=0.82, measure=0.52, alignment=0.72, motion_tempo=0.2, motion_bounce=0.14,
+            layout_structure=0.18, type_width=0.72, type_contrast=0.36, display_style=0.18,
+            surface_pattern=0.88, card_material=0.34, accent_dominance=0.54,
         ),
     ),
     Archetype(
@@ -886,6 +976,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.56, type_scale=0.68, tracking_leading=0.64,
             radius=0.52, border_weight=0.36, elevation=0.3, ornament_rules=0.7,
             density=0.64, measure=0.48, alignment=0.48, motion_tempo=0.34, motion_bounce=0.32,
+            layout_structure=0.42, type_width=0.50, type_contrast=0.74, display_style=0.52,
+            surface_pattern=0.38, card_material=0.32, accent_dominance=0.48,
         ),
     ),
     Archetype(
@@ -906,6 +998,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.34, type_scale=0.62, tracking_leading=0.8,
             radius=0.78, border_weight=0.24, elevation=0.44, ornament_rules=0.54,
             density=0.78, measure=0.42, alignment=0.78, motion_tempo=0.2, motion_bounce=0.36,
+            layout_structure=0.10, type_width=0.50, type_contrast=0.52, display_style=0.64,
+            surface_pattern=0.62, card_material=0.36, accent_dominance=0.32,
         ),
     ),
     Archetype(
@@ -926,6 +1020,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.92, type_scale=0.64, tracking_leading=0.2,
             radius=0.0, border_weight=0.92, elevation=0.78, ornament_rules=0.72,
             density=0.26, measure=0.74, alignment=0.02, motion_tempo=0.9, motion_bounce=0.08,
+            layout_structure=0.86, type_width=0.16, type_contrast=0.18, display_style=-0.94,
+            surface_pattern=-0.72, card_material=0.94, accent_dominance=0.92,
         ),
     ),
     Archetype(
@@ -946,6 +1042,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.56, type_scale=0.54, tracking_leading=0.48,
             radius=0.52, border_weight=0.34, elevation=0.58, ornament_rules=0.32,
             density=0.56, measure=0.6, alignment=0.12, motion_tempo=0.68, motion_bounce=0.24,
+            layout_structure=0.54, type_width=0.62, type_contrast=0.22, display_style=-0.12,
+            surface_pattern=0.68, card_material=0.56, accent_dominance=0.52,
         ),
     ),
     Archetype(
@@ -966,6 +1064,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.48, type_scale=0.74, tracking_leading=0.68,
             radius=0.28, border_weight=0.38, elevation=0.22, ornament_rules=0.84,
             density=0.68, measure=0.46, alignment=0.84, motion_tempo=0.3, motion_bounce=0.18,
+            layout_structure=0.16, type_width=0.50, type_contrast=0.72, display_style=0.78,
+            surface_pattern=0.32, card_material=0.18, accent_dominance=0.38,
         ),
     ),
     Archetype(
@@ -980,13 +1080,15 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             "delicate sorbet pastel light aesthetic",
         ),
         genome=_g(
-            polarity=0.96, ground_depth=0.58, bg_hue_deg=346, bg_chroma=0.74,
+            polarity=0.96, ground_depth=0.58, bg_hue_deg=346, bg_chroma=0.80,
             accent_hue_deg=162, accent_chroma=0.48, accent_lightness=0.88, secondary_hue_shift=0.68,
             surface_grain=0.16, voice_serif=0.18, type_mono=0.0, type_organic=0.42,
             display_weight=0.42, type_scale=0.54, tracking_leading=0.72,
             radius=0.64, border_weight=0.22, elevation=0.22, ornament_rules=0.22,
             density=0.78, measure=0.52, alignment=0.34, motion_tempo=0.36, motion_bounce=0.24,
-            ),
+            layout_structure=0.42, type_width=0.52, type_contrast=0.34, display_style=0.06,
+            surface_pattern=0.24, card_material=0.46, accent_dominance=0.30,
+        ),
         hue_jitter_deg=42.0,
     ),
     Archetype(
@@ -1007,6 +1109,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.46, type_scale=0.52, tracking_leading=0.68,
             radius=0.38, border_weight=0.26, elevation=0.24, ornament_rules=0.2,
             density=0.76, measure=0.58, alignment=0.06, motion_tempo=0.56, motion_bounce=0.08,
+            layout_structure=0.48, type_width=0.54, type_contrast=0.16, display_style=-0.18,
+            surface_pattern=-0.12, card_material=0.42, accent_dominance=0.34,
         ),
     ),
     Archetype(
@@ -1027,6 +1131,8 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.52, type_scale=0.5, tracking_leading=0.54,
             radius=0.14, border_weight=0.48, elevation=0.16, ornament_rules=0.62,
             density=0.52, measure=0.54, alignment=0.14, motion_tempo=0.42, motion_bounce=0.12,
+            layout_structure=0.56, type_width=0.36, type_contrast=0.64, display_style=-0.32,
+            surface_pattern=-0.22, card_material=0.64, accent_dominance=0.42,
         ),
     ),
     Archetype(
@@ -1047,6 +1153,140 @@ ADDITIONAL_ARCHETYPES: list[Archetype] = [
             display_weight=0.56, type_scale=0.68, tracking_leading=0.6,
             radius=0.44, border_weight=0.34, elevation=0.28, ornament_rules=0.64,
             density=0.64, measure=0.54, alignment=0.48, motion_tempo=0.54, motion_bounce=0.38,
+            layout_structure=0.52, type_width=0.48, type_contrast=0.76, display_style=0.44,
+            surface_pattern=0.36, card_material=0.48, accent_dominance=0.66,
+        ),
+    ),
+    Archetype(
+        id="extended-motorsport-telemetry",
+        name="Endurance Pit Wall Telemetry",
+        phrases=(
+            "Formula racing pit wall telemetry monitor",
+            "extended wide dark motorsport lap board",
+            "matte carbon speedometer instrumentation",
+            "Le Mans night endurance timing console",
+            "wide stretched automotive performance display",
+            "dark technical racing cockpit telemetry",
+        ),
+        genome=_g(
+            polarity=0.04, ground_depth=0.92, bg_hue_deg=240, bg_chroma=0.16,
+            accent_hue_deg=28, accent_chroma=0.92, accent_lightness=0.70, secondary_hue_shift=0.48,
+            surface_grain=0.10, voice_serif=0.04, type_mono=0.28, type_organic=0.02,
+            display_weight=0.78, type_scale=0.68, tracking_leading=0.24,
+            radius=0.06, border_weight=0.68, elevation=0.24, ornament_rules=0.66,
+            density=0.30, measure=0.78, alignment=0.04, motion_tempo=0.92, motion_bounce=0.04,
+            layout_structure=0.74, type_width=0.95, type_contrast=0.18, display_style=-0.88,
+            surface_pattern=-0.56, card_material=0.86, accent_dominance=0.76,
+        ),
+    ),
+    Archetype(
+        id="light-drafting-vellum",
+        name="Surveyor Drafting Vellum",
+        phrases=(
+            "architectural surveyor field drafting pad",
+            "crisp white millimeter grid engineering ledger",
+            "light technical isometric drawing notebook",
+            "drafting table graph paper specification",
+            "clean daylight civil engineering worksheet",
+            "precise architectural grid sketch sheet",
+        ),
+        genome=_g(
+            polarity=0.97, ground_depth=0.74, bg_hue_deg=210, bg_chroma=0.14,
+            accent_hue_deg=244, accent_chroma=0.74, accent_lightness=0.46, secondary_hue_shift=-0.52,
+            surface_grain=0.16, voice_serif=0.06, type_mono=0.76, type_organic=0.04,
+            display_weight=0.54, type_scale=0.44, tracking_leading=0.42,
+            radius=0.06, border_weight=0.58, elevation=0.08, ornament_rules=0.74,
+            density=0.42, measure=0.72, alignment=0.04, motion_tempo=0.78, motion_bounce=0.04,
+            layout_structure=0.78, type_width=0.44, type_contrast=0.16, display_style=-0.68,
+            surface_pattern=-0.92, card_material=0.68, accent_dominance=0.46,
+        ),
+    ),
+    Archetype(
+        id="chiaroscuro-portrait-folio",
+        name="Chiaroscuro Gallery Folio",
+        phrases=(
+            "chiaroscuro fine-art portrait exhibition book",
+            "nocturnal silver gelatin monochrome monograph",
+            "moody dark studio vignette gallery catalog",
+            "soft atmospheric charcoal sculpture album",
+            "quiet gallery spotlight dark photography book",
+            "intimate dark portrait retrospective",
+        ),
+        genome=_g(
+            polarity=0.05, ground_depth=0.84, bg_hue_deg=60, bg_chroma=0.10,
+            accent_hue_deg=68, accent_chroma=0.22, accent_lightness=0.72, secondary_hue_shift=0.0,
+            surface_grain=0.38, voice_serif=0.92, type_mono=0.04, type_organic=0.24,
+            display_weight=0.24, type_scale=0.78, tracking_leading=0.84,
+            radius=0.06, border_weight=0.18, elevation=0.12, ornament_rules=0.46,
+            density=0.88, measure=0.44, alignment=0.48, motion_tempo=0.18, motion_bounce=0.04,
+            layout_structure=0.14, type_width=0.50, type_contrast=0.62, display_style=0.58,
+            surface_pattern=0.92, card_material=0.10, accent_dominance=0.16,
+        ),
+    ),
+    Archetype(
+        id="bimonthly-essay-quarterly",
+        name="Literary Arts Quarterly",
+        phrases=(
+            "two-column literary quarterly print magazine",
+            "paired serif and sans cultural essay spread",
+            "independent arts and criticism print review",
+            "modernist book review editorial layout",
+            "refined two-column intellectual publication",
+            "contrasting serif headline and sans body editorial",
+        ),
+        genome=_g(
+            polarity=0.95, ground_depth=0.62, bg_hue_deg=78, bg_chroma=0.20,
+            accent_hue_deg=26, accent_chroma=0.64, accent_lightness=0.44, secondary_hue_shift=-0.46,
+            surface_grain=0.34, voice_serif=0.92, type_mono=0.04, type_organic=0.28,
+            display_weight=0.44, type_scale=0.76, tracking_leading=0.72,
+            radius=0.08, border_weight=0.28, elevation=0.06, ornament_rules=0.78,
+            density=0.70, measure=0.56, alignment=0.12, motion_tempo=0.32, motion_bounce=0.06,
+            layout_structure=0.56, type_width=0.50, type_contrast=0.92, display_style=0.48,
+            surface_pattern=0.10, card_material=0.14, accent_dominance=0.32,
+        ),
+    ),
+    Archetype(
+        id="condensed-exhibition-signage",
+        name="Condensed Exhibition Placard",
+        phrases=(
+            "Zurich museum condensed grotesque wall poster",
+            "tall narrow uppercase modernist exhibition placard",
+            "bold chromatic gallery wayfinding signage",
+            "compressed heavy display concert flyer",
+            "framed high-contrast architectural poster card",
+            "Swiss condensed uppercase poster typography",
+        ),
+        genome=_g(
+            polarity=0.96, ground_depth=0.82, bg_hue_deg=90, bg_chroma=0.10,
+            accent_hue_deg=24, accent_chroma=0.94, accent_lightness=0.48, secondary_hue_shift=0.54,
+            surface_grain=0.12, voice_serif=0.04, type_mono=0.06, type_organic=0.02,
+            display_weight=0.88, type_scale=0.88, tracking_leading=0.16,
+            radius=0.0, border_weight=0.84, elevation=0.24, ornament_rules=0.82,
+            density=0.38, measure=0.70, alignment=0.04, motion_tempo=0.84, motion_bounce=0.04,
+            layout_structure=0.88, type_width=0.10, type_contrast=0.16, display_style=-0.96,
+            surface_pattern=0.0, card_material=0.96, accent_dominance=0.94,
+        ),
+    ),
+    Archetype(
+        id="widescreen-avant-lookbook",
+        name="Widescreen Avant Lookbook",
+        phrases=(
+            "panoramic wide extended modernist lookbook",
+            "ultra-wide grotesque contemporary design studio",
+            "stretched horizontal gallery showcase",
+            "expansive wide-set architectural portfolio",
+            "extended sans-serif avant-garde fashion web",
+            "wide editorial campaign landing page",
+        ),
+        genome=_g(
+            polarity=0.97, ground_depth=0.86, bg_hue_deg=76, bg_chroma=0.12,
+            accent_hue_deg=248, accent_chroma=0.68, accent_lightness=0.46, secondary_hue_shift=-0.34,
+            surface_grain=0.08, voice_serif=0.08, type_mono=0.04, type_organic=0.06,
+            display_weight=0.64, type_scale=0.80, tracking_leading=0.46,
+            radius=0.08, border_weight=0.26, elevation=0.12, ornament_rules=0.52,
+            density=0.78, measure=0.82, alignment=0.12, motion_tempo=0.46, motion_bounce=0.08,
+            layout_structure=0.50, type_width=0.94, type_contrast=0.20, display_style=-0.72,
+            surface_pattern=0.26, card_material=0.22, accent_dominance=0.38,
         ),
     ),
 ]
@@ -1140,6 +1380,13 @@ def sample_archetype_vector(
         ("alignment", 0.05),
         ("motion_tempo", 0.06),
         ("motion_bounce", 0.06),
+        ("layout_structure", 0.05),
+        ("type_width", 0.05),
+        ("type_contrast", 0.05),
+        ("display_style", 0.08),
+        ("surface_pattern", 0.08),
+        ("card_material", 0.05),
+        ("accent_dominance", 0.05),
     ):
         idx = KEY_TO_IDX[name]
         out[idx] += float(rng.normal(0.0, sigma * jitter_scale))

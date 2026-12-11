@@ -1,9 +1,9 @@
 {
   "val_metrics": {
-    "val_gate_acc": 0.9963,
-    "val_abs_mae": 0.0822,
-    "val_nudge_target_mae": 0.1562,
-    "val_nudge_preserve_mae": 0.00175
+    "val_gate_acc": 0.9947,
+    "val_abs_mae": 0.1223,
+    "val_nudge_target_mae": 0.1804,
+    "val_nudge_preserve_mae": 0.00325
   },
   "probes": {
     "unseen_polarity_accuracy": "9/9",
@@ -12,11 +12,11 @@
         "prompt": "rainy Lisbon tram ticket",
         "pred_dark": false,
         "expected_dark": false,
-        "polarity": 0.904,
-        "serif": 0.486,
-        "mono": 0.471,
-        "bg_hue_deg": 87.8,
-        "accent_hue_deg": 236.6,
+        "polarity": 0.928,
+        "serif": 0.56,
+        "mono": 0.381,
+        "bg_hue_deg": 96.3,
+        "accent_hue_deg": 238.6,
         "mean_gate": 1.0,
         "mud": false
       },
@@ -24,11 +24,11 @@
         "prompt": "midnight Tokyo jazz vinyl sleeve",
         "pred_dark": true,
         "expected_dark": true,
-        "polarity": 0.07,
-        "serif": 0.878,
-        "mono": 0.054,
-        "bg_hue_deg": 323.7,
-        "accent_hue_deg": 60.8,
+        "polarity": 0.071,
+        "serif": 0.862,
+        "mono": 0.063,
+        "bg_hue_deg": 339.4,
+        "accent_hue_deg": 71.3,
         "mean_gate": 1.0,
         "mud": false
       },
@@ -36,11 +36,11 @@
         "prompt": "1984 IBM technical binder",
         "pred_dark": false,
         "expected_dark": false,
-        "polarity": 0.944,
-        "serif": 0.148,
-        "mono": 0.696,
-        "bg_hue_deg": 101.9,
-        "accent_hue_deg": 140.9,
+        "polarity": 0.904,
+        "serif": 0.135,
+        "mono": 0.646,
+        "bg_hue_deg": 76.3,
+        "accent_hue_deg": 52.4,
         "mean_gate": 1.0,
         "mud": false
       },
@@ -48,11 +48,11 @@
         "prompt": "quiet Copenhagen bakery menu",
         "pred_dark": false,
         "expected_dark": false,
-        "polarity": 0.84,
-        "serif": 0.796,
-        "mono": 0.029,
-        "bg_hue_deg": 30.2,
-        "accent_hue_deg": 28.3,
+        "polarity": 0.854,
+        "serif": 0.627,
+        "mono": 0.042,
+        "bg_hue_deg": 51.2,
+        "accent_hue_deg": 36.1,
         "mean_gate": 1.0,
         "mud": false
       },
@@ -60,11 +60,11 @@
         "prompt": "glowing amber submarine sonar",
         "pred_dark": true,
         "expected_dark": true,
-        "polarity": 0.07,
-        "serif": 0.217,
-        "mono": 0.351,
-        "bg_hue_deg": 223.7,
-        "accent_hue_deg": 189.5,
+        "polarity": 0.072,
+        "serif": 0.202,
+        "mono": 0.372,
+        "bg_hue_deg": 225.1,
+        "accent_hue_deg": 196.2,
         "mean_gate": 1.0,
         "mud": false
       },
@@ -72,11 +72,11 @@
         "prompt": "sterile Swiss watchmaker bench",
         "pred_dark": false,
         "expected_dark": false,
-        "polarity": 0.995,
-        "serif": 0.058,
-        "mono": 0.05,
-        "bg_hue_deg": 226.4,
-        "accent_hue_deg": 2.5,
+        "polarity": 0.991,
+        "serif": 0.02,
+        "mono": 0.188,
+        "bg_hue_deg": 221.6,
+        "accent_hue_deg": 242.8,
         "mean_gate": 1.0,
         "mud": false
       },
@@ -84,11 +84,11 @@
         "prompt": "sun-warmed terracotta courtyard",
         "pred_dark": false,
         "expected_dark": false,
-        "polarity": 0.916,
-        "serif": 0.852,
-        "mono": 0.007,
-        "bg_hue_deg": 56.1,
-        "accent_hue_deg": 62.5,
+        "polarity": 0.898,
+        "serif": 0.841,
+        "mono": 0.0,
+        "bg_hue_deg": 52.7,
+        "accent_hue_deg": 52.0,
         "mean_gate": 1.0,
         "mud": false
       },
@@ -96,11 +96,11 @@
         "prompt": "candy-colored 80s arcade cabinet",
         "pred_dark": false,
         "expected_dark": null,
-        "polarity": 0.924,
-        "serif": 0.342,
-        "mono": 0.105,
-        "bg_hue_deg": 79.6,
-        "accent_hue_deg": 299.9,
+        "polarity": 0.968,
+        "serif": 0.178,
+        "mono": 0.039,
+        "bg_hue_deg": 88.5,
+        "accent_hue_deg": 346.0,
         "mean_gate": 1.0,
         "mud": false
       },
@@ -108,11 +108,11 @@
         "prompt": "ancient Oxford Latin lexicon",
         "pred_dark": false,
         "expected_dark": false,
-        "polarity": 0.875,
-        "serif": 0.956,
+        "polarity": 0.858,
+        "serif": 0.986,
         "mono": 0.0,
-        "bg_hue_deg": 107.5,
-        "accent_hue_deg": 277.5,
+        "bg_hue_deg": 88.9,
+        "accent_hue_deg": 286.4,
         "mean_gate": 1.0,
         "mud": false
       },
@@ -120,11 +120,11 @@
         "prompt": "underground cyberpunk hacker terminal",
         "pred_dark": true,
         "expected_dark": true,
-        "polarity": 0.042,
-        "serif": 0.071,
-        "mono": 0.931,
-        "bg_hue_deg": 176.6,
-        "accent_hue_deg": 143.4,
+        "polarity": 0.053,
+        "serif": 0.08,
+        "mono": 0.976,
+        "bg_hue_deg": 176.0,
+        "accent_hue_deg": 147.2,
         "mean_gate": 1.0,
         "mud": false
       }
@@ -132,54 +132,54 @@
     "multimodal_diversity": [
       {
         "concept": "retro",
-        "mean_pairwise_l2": 2.245,
+        "mean_pairwise_l2": 2.612,
         "dark_fraction": 0.0,
         "mud_rate": 0.0
       },
       {
         "concept": "cozy",
-        "mean_pairwise_l2": 0.918,
-        "dark_fraction": 0.25,
+        "mean_pairwise_l2": 1.381,
+        "dark_fraction": 0.38,
         "mud_rate": 0.0
       },
       {
         "concept": "minimalist",
-        "mean_pairwise_l2": 2.21,
+        "mean_pairwise_l2": 2.267,
         "dark_fraction": 0.0,
         "mud_rate": 0.0
       },
       {
         "concept": "futuristic",
-        "mean_pairwise_l2": 2.352,
+        "mean_pairwise_l2": 2.611,
         "dark_fraction": 0.62,
         "mud_rate": 0.0
       },
       {
         "concept": "editorial",
-        "mean_pairwise_l2": 1.761,
+        "mean_pairwise_l2": 1.804,
         "dark_fraction": 0.0,
         "mud_rate": 0.0
       },
       {
         "concept": "playful",
-        "mean_pairwise_l2": 1.527,
+        "mean_pairwise_l2": 1.51,
         "dark_fraction": 0.0,
         "mud_rate": 0.0
       },
       {
         "concept": "luxury",
-        "mean_pairwise_l2": 1.639,
-        "dark_fraction": 0.88,
+        "mean_pairwise_l2": 2.459,
+        "dark_fraction": 0.75,
         "mud_rate": 0.0
       },
       {
         "concept": "brutalist",
-        "mean_pairwise_l2": 2.115,
-        "dark_fraction": 0.25,
+        "mean_pairwise_l2": 2.135,
+        "dark_fraction": 0.5,
         "mud_rate": 0.0
       }
     ],
-    "nudge_pass_rate": "6/6",
+    "nudge_pass_rate": "5/8",
     "nudge_probes": [
       {
         "name": "warm-nocturnal-terminal",
@@ -191,8 +191,8 @@
       {
         "name": "spacious-swiss-railway",
         "prompt": "more spacious",
-        "passed": true,
-        "direction_ok": true,
+        "passed": false,
+        "direction_ok": false,
         "max_preserved_drift": 0.0
       },
       {
@@ -212,8 +212,8 @@
       {
         "name": "sharper-miyazaki",
         "prompt": "sharper corners and quieter",
-        "passed": true,
-        "direction_ok": true,
+        "passed": false,
+        "direction_ok": false,
         "max_preserved_drift": 0.0
       },
       {
@@ -221,6 +221,20 @@
         "prompt": "put headings in the middle and slow the transitions down",
         "passed": true,
         "direction_ok": true,
+        "max_preserved_drift": 0.0
+      },
+      {
+        "name": "blueprint-grid-cambium",
+        "prompt": "add blueprint grid",
+        "passed": true,
+        "direction_ok": true,
+        "max_preserved_drift": 0.0
+      },
+      {
+        "name": "extended-width-swiss",
+        "prompt": "extended wide type",
+        "passed": false,
+        "direction_ok": false,
         "max_preserved_drift": 0.0
       }
     ]

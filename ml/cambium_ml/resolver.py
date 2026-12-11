@@ -107,6 +107,10 @@ class ResolvedGenome:
     is_dark: bool
     serif_active: bool
     body_serif: bool
+    display_voice: str
+    body_voice: str
+    layout_mode: str
+    card_material: str
     css_vars: dict[str, str]
     genome: dict[str, float]
     metrics: dict[str, Any]
@@ -210,7 +214,25 @@ def resolve_genome(vec: np.ndarray, prev_serif_active: bool = True) -> ResolvedG
     )
 
     serif_active = (g["voice_serif"] >= 0.45) if prev_serif_active else (g["voice_serif"] > 0.55)
-    body_serif = g["voice_serif"] > 0.72
+    archivo_width = round(lerp(62, 125, g["type_width"]))
+    width_extreme = abs(g["type_width"] - 0.5) > 0.24
+
+    if width_extreme and g["type_mono"] < 0.72:
+        display_voice = "grotesque"
+    elif serif_active:
+        display_voice = "serif"
+    elif g["type_mono"] > 0.32 or g["type_organic"] > 0.55:
+        display_voice = "mono"
+    else:
+        display_voice = "grotesque"
+
+    if g["type_contrast"] >= 0.5:
+        body_voice = "grotesque" if display_voice == "serif" else "serif"
+    elif display_voice == "serif":
+        body_voice = "serif" if g["voice_serif"] > 0.62 else "grotesque"
+    else:
+        body_voice = display_voice
+    body_serif = body_voice == "serif"
 
     display_weight = round(lerp(260, 880, g["display_weight"]))
     body_weight = round(lerp(360, 480, g["display_weight"] * 0.55))
@@ -220,27 +242,46 @@ def resolve_genome(vec: np.ndarray, prev_serif_active: bool = True) -> ResolvedG
     recursive_casl = round(g["type_organic"], 3)
     recursive_crsv = 1 if g["type_organic"] > 0.5 else 0
 
-    font_display = "'Fraunces Variable', Georgia, serif" if serif_active else "'Recursive Variable', system-ui, sans-serif"
-    font_body = "'Fraunces Variable', Georgia, serif" if body_serif else "'Recursive Variable', system-ui, sans-serif"
+    is_uppercase = g["display_style"] <= -0.35
+    is_italic = g["display_style"] >= 0.35
+    uppercase_strength = clamp((-g["display_style"] - 0.35) / 0.65, 0.0, 1.0) if is_uppercase else 0.0
+    display_transform = "uppercase" if is_uppercase else "none"
+    display_font_style = "italic" if is_italic else "normal"
+    recursive_display_slant = -12 if is_italic else 0
+
+    def _font_for_voice(voice: str) -> str:
+        if voice == "serif":
+            return "'Fraunces Variable', Georgia, serif"
+        if voice == "grotesque":
+            return "'Archivo Variable', system-ui, sans-serif"
+        return "'Recursive Variable', system-ui, sans-serif"
+
+    font_display = _font_for_voice(display_voice)
+    font_body = _font_for_voice(body_voice)
     font_mono = "'Recursive Variable', ui-monospace, monospace"
 
-    display_variations = (
-        f'"opsz" 96, "wght" {display_weight}, "SOFT" {fraunces_soft}, "WONK" {fraunces_wonk}'
-        if serif_active
-        else f'"MONO" {recursive_mono}, "CASL" {recursive_casl}, "wght" {display_weight}, "CRSV" {recursive_crsv}'
-    )
-    body_variations = (
-        f'"opsz" 16, "wght" {body_weight}, "SOFT" {round(fraunces_soft * 0.65)}, "WONK" {fraunces_wonk}'
-        if body_serif
-        else f'"MONO" {g["type_mono"] * 0.78:.3f}, "CASL" {g["type_organic"] * 0.75:.3f}, "wght" {body_weight}, "CRSV" {recursive_crsv}'
-    )
+    if display_voice == "serif":
+        display_variations = f'"opsz" 96, "wght" {display_weight}, "SOFT" {fraunces_soft}, "WONK" {fraunces_wonk}'
+    elif display_voice == "grotesque":
+        display_variations = f'"wght" {display_weight}, "wdth" {archivo_width}'
+    else:
+        display_variations = f'"MONO" {recursive_mono}, "CASL" {recursive_casl}, "wght" {display_weight}, "slnt" {recursive_display_slant}, "CRSV" {1 if is_italic else recursive_crsv}'
+
+    body_grotesque_width = round(lerp(94, 106, g["type_width"]))
+    if body_voice == "serif":
+        body_variations = f'"opsz" 16, "wght" {body_weight}, "SOFT" {round(fraunces_soft * 0.65)}, "WONK" {fraunces_wonk}'
+    elif body_voice == "grotesque":
+        body_variations = f'"wght" {body_weight}, "wdth" {body_grotesque_width}'
+    else:
+        body_variations = f'"MONO" {g["type_mono"] * 0.78:.3f}, "CASL" {g["type_organic"] * 0.75:.3f}, "wght" {body_weight}, "CRSV" {recursive_crsv}'
     mono_variations = f'"MONO" 1, "CASL" {g["type_organic"] * 0.4:.3f}, "wght" 460, "CRSV" 0'
 
     scale_ratio = lerp(1.14, 1.42, g["type_scale"])
     body_size_rem = lerp(0.95, 1.14, g["density"] * 0.5 + g["tracking_leading"] * 0.5)
-    display_size_rem = clamp(body_size_rem * (scale_ratio ** 3.15), 2.05, 4.75)
+    uppercase_scale_factor = lerp(0.94, 0.88, uppercase_strength) if is_uppercase else 1.0
+    display_size_rem = clamp(body_size_rem * (scale_ratio ** 3.15) * uppercase_scale_factor, 1.95, 4.75)
 
-    display_tracking_em = lerp(-0.045, 0.025, g["tracking_leading"])
+    display_tracking_em = lerp(-0.045, 0.025, g["tracking_leading"]) + (lerp(0.025, 0.075, uppercase_strength) if is_uppercase else 0.0)
     body_tracking_em = lerp(-0.01, 0.028, g["tracking_leading"])
     display_line_height = lerp(0.96, 1.22, g["tracking_leading"])
     body_line_height = lerp(1.44, 1.88, g["tracking_leading"])
@@ -266,7 +307,55 @@ def resolve_genome(vec: np.ndarray, prev_serif_active: bool = True) -> ResolvedG
         else:
             shadow_card = f"0 {soft_y:.1f}px {soft_blur:.1f}px {soft_spread:.1f}px {shadow_color_soft}"
 
-    is_centered = g["alignment"] > 0.68
+    layout_mode = (
+        "broadsheet"
+        if g["layout_structure"] >= 0.74
+        else ("split" if g["layout_structure"] >= 0.38 else "single")
+    )
+    card_material = (
+        "flush"
+        if g["card_material"] < 0.30
+        else ("placard" if g["card_material"] >= 0.72 else "tonal")
+    )
+
+    grid_strength = clamp((-g["surface_pattern"] - 0.1) / 0.9, 0.0, 1.0) if g["surface_pattern"] < -0.1 else 0.0
+    wash_strength = clamp((g["surface_pattern"] - 0.1) / 0.9, 0.0, 1.0) if g["surface_pattern"] > 0.1 else 0.0
+    grid_base_color = accent if g["accent_dominance"] > 0.55 else ink
+    pattern_grid_color = format_oklch(grid_base_color, grid_strength * (0.14 if is_dark else 0.095))
+    pattern_grid_size_px = round(lerp(22, 34, g["density"]))
+
+    wash_highlight_l = clamp(bg_l + 0.085, 0.16, 0.42) if is_dark else clamp(bg_l + 0.035, 0.88, 0.995)
+    wash_edge_l = clamp(bg_l - 0.045, 0.06, 0.24) if is_dark else clamp(bg_l - 0.048, 0.78, 0.95)
+    wash_hue = accent_hue if g["accent_dominance"] > 0.5 else bg_hue
+    wash_chroma = min(0.06, bg_chroma + (0.024 if g["accent_dominance"] > 0.5 else 0.012))
+    pattern_wash_light = format_oklch(
+        gamut_map_oklch(wash_highlight_l, wash_chroma, wash_hue),
+        wash_strength * (0.46 if is_dark else 0.55),
+    )
+    pattern_wash_edge = format_oklch(
+        gamut_map_oklch(wash_edge_l, wash_chroma * 0.85, bg_hue),
+        wash_strength * (0.52 if is_dark else 0.42),
+    )
+
+    dom = clamp(g["accent_dominance"], 0.0, 1.0)
+    strong_chromatic = dom >= 0.62
+    whispered_accent = dom < 0.22
+    rule_accent_color = (
+        format_oklch(accent, lerp(0.55, 1.0, (dom - 0.62) / 0.38))
+        if strong_chromatic
+        else format_oklch(border)
+    )
+    dominant_text_accent = format_oklch(ink_muted) if whispered_accent else format_oklch(accent)
+    solid_placard_band = card_material == "placard" and dom >= 0.74
+    placard_header_bg = (
+        format_oklch(accent_fill)
+        if solid_placard_band
+        else (format_oklch(accent_fill, 0.14 if is_dark else 0.12) if dom >= 0.45 else format_oklch(surface2))
+    )
+    placard_header_ink = format_oklch(accent_ink) if solid_placard_band else format_oklch(ink)
+    placard_header_accent = format_oklch(accent_ink) if solid_placard_band else dominant_text_accent
+
+    is_centered = g["alignment"] > 0.68 and layout_mode == "single"
     header_align = "center" if is_centered else "left"
 
     css_vars = {
@@ -291,6 +380,9 @@ def resolve_genome(vec: np.ndarray, prev_serif_active: bool = True) -> ResolvedG
         "--fvs-mono": mono_variations,
         "--display-weight": str(display_weight),
         "--body-weight": str(body_weight),
+        "--display-stretch": f"{archivo_width}%" if display_voice == "grotesque" else "100%",
+        "--display-transform": display_transform,
+        "--display-style": display_font_style,
         "--text-display": f"{display_size_rem:.3f}rem",
         "--tracking-display": f"{display_tracking_em:.4f}em",
         "--tracking-body": f"{body_tracking_em:.4f}em",
@@ -304,6 +396,18 @@ def resolve_genome(vec: np.ndarray, prev_serif_active: bool = True) -> ResolvedG
         "--ornament-opacity": f"{clamp(g['ornament_rules'], 0.0, 1.0):.3f}",
         "--header-align": header_align,
         "--density": f"{lerp(0.76, 1.42, g['density']):.3f}",
+        "--pattern-grid-opacity": f"{grid_strength:.3f}",
+        "--pattern-grid-color": pattern_grid_color,
+        "--pattern-grid-size": f"{pattern_grid_size_px}px",
+        "--pattern-wash-opacity": f"{wash_strength:.3f}",
+        "--pattern-wash-light": pattern_wash_light,
+        "--pattern-wash-edge": pattern_wash_edge,
+        "--accent-dominance": f"{dom:.3f}",
+        "--accent-rule-color": rule_accent_color,
+        "--accent-dominant-text": dominant_text_accent,
+        "--placard-header-bg": placard_header_bg,
+        "--placard-header-ink": placard_header_ink,
+        "--placard-header-accent": placard_header_accent,
     }
 
     metrics = {
@@ -326,6 +430,15 @@ def resolve_genome(vec: np.ndarray, prev_serif_active: bool = True) -> ResolvedG
         "accent_contrast": round(contrast_ratio(accent, bg), 2),
         "accent_ink_contrast": round(contrast_ratio(accent_ink, accent_fill), 2),
         "in_mid_grey_mud": 0.34 < bg[0] < 0.74,
+        "display_voice": display_voice,
+        "body_voice": body_voice,
+        "layout_mode": layout_mode,
+        "card_material": card_material,
+        "archivo_width": archivo_width,
+        "is_uppercase": is_uppercase,
+        "is_italic": is_italic,
+        "grid_strength": round(grid_strength, 3),
+        "wash_strength": round(wash_strength, 3),
     }
 
     return ResolvedGenome(
@@ -342,6 +455,10 @@ def resolve_genome(vec: np.ndarray, prev_serif_active: bool = True) -> ResolvedG
         is_dark=is_dark,
         serif_active=serif_active,
         body_serif=body_serif,
+        display_voice=display_voice,
+        body_voice=body_voice,
+        layout_mode=layout_mode,
+        card_material=card_material,
         css_vars=css_vars,
         genome=g,
         metrics=metrics,

@@ -1,6 +1,6 @@
 {
-  "version": "1.0",
-  "description": "LOCKED HOLDOUT EVALUATION SUITE — never tune prompts or add verbatim phrases from this file to training data.",
+  "version": "2.0",
+  "description": "LOCKED 33D HOLDOUT EVALUATION SUITE — never tune prompts or add verbatim phrases from this file to training data.",
   "prompts": [
     {
       "id": "wes-anderson-hotel",
@@ -58,7 +58,9 @@
         { "label": "light gallery ground", "metric": "is_dark", "eq": false },
         { "label": "sans modernist voice", "metric": "serif_active", "eq": false },
         { "label": "sharp geometric corners", "metric": "radius", "max": 0.25 },
-        { "label": "bold primary accent (C>=0.13)", "metric": "accent_c", "min": 0.13 }
+        { "label": "bold primary accent (C>=0.13)", "metric": "accent_c", "min": 0.13 },
+        { "label": "multi-column grid layout", "metric": "layout_structure", "min": 0.40 },
+        { "label": "framed placard cards", "metric": "card_material", "min": 0.55 }
       ]
     },
     {
@@ -92,19 +94,23 @@
         { "label": "light paper ground", "metric": "is_dark", "eq": false },
         { "label": "serif literary voice", "metric": "serif_active", "eq": true },
         { "label": "spacious density", "metric": "density", "min": 0.55 },
-        { "label": "calm tempo", "metric": "motion_tempo", "max": 0.55 }
+        { "label": "calm tempo", "metric": "motion_tempo", "max": 0.55 },
+        { "label": "single-column monograph", "metric": "layout_structure", "max": 0.38 },
+        { "label": "flush/quiet card material", "metric": "card_material", "max": 0.42 }
       ]
     },
     {
       "id": "soviet-transit-map",
       "category": "cultural_reference",
       "prompt": "Soviet constructivist red and black poster",
-      "notes": "Sharp zero/low radius, bold heavy weight, crimson/red accent, strong borders.",
+      "notes": "Sharp zero/low radius, bold heavy weight, crimson/red accent, strong borders, uppercase chromatic poster.",
       "traits": [
         { "label": "red/crimson accent (5-48 or 345-360)", "metric": "accent_h", "hue_ranges": [[5, 48], [345, 360]] },
         { "label": "sharp brutal corners", "metric": "radius", "max": 0.2 },
         { "label": "heavy display weight", "metric": "display_weight", "min": 0.65 },
-        { "label": "bold borders", "metric": "border_weight", "min": 0.5 }
+        { "label": "bold borders", "metric": "border_weight", "min": 0.5 },
+        { "label": "uppercase display", "metric": "display_style", "max": -0.35 },
+        { "label": "chromatic poster dominance", "metric": "accent_dominance", "min": 0.60 }
       ]
     },
     {
@@ -138,7 +144,8 @@
         { "label": "light ground", "metric": "is_dark", "eq": false },
         { "label": "achromatic ground (bg_c<=0.018)", "metric": "bg_c", "max": 0.018 },
         { "label": "restrained accent (accent_c<=0.09)", "metric": "accent_c", "max": 0.09 },
-        { "label": "sans voice", "metric": "serif_active", "eq": false }
+        { "label": "sans voice", "metric": "serif_active", "eq": false },
+        { "label": "restrained accent dominance", "metric": "accent_dominance", "max": 0.40 }
       ]
     },
     {
@@ -216,7 +223,8 @@
       "traits": [
         { "label": "dark ground", "metric": "is_dark", "eq": true },
         { "label": "serif voice", "metric": "serif_active", "eq": true },
-        { "label": "spacious editorial density", "metric": "density", "min": 0.5 }
+        { "label": "spacious editorial density", "metric": "density", "min": 0.5 },
+        { "label": "paired editorial font contrast", "metric": "type_contrast", "min": 0.42 }
       ]
     },
     {
@@ -322,6 +330,113 @@
         { "label": "monospace voice", "metric": "type_mono", "min": 0.45 },
         { "label": "vivid neon accent (C>=0.13)", "metric": "accent_c", "min": 0.13 }
       ]
+    },
+    {
+      "id": "holdout-condensed-transit-board",
+      "category": "architecture_33d",
+      "prompt": "narrow compressed all-caps transit departure board",
+      "notes": "Tests condensed width, uppercase display, multi-column grid, framed placard.",
+      "traits": [
+        { "label": "condensed display width", "metric": "type_width", "max": 0.32 },
+        { "label": "uppercase display style", "metric": "display_style", "max": -0.35 },
+        { "label": "multi-column grid layout", "metric": "layout_structure", "min": 0.48 },
+        { "label": "framed placard cards", "metric": "card_material", "min": 0.60 }
+      ]
+    },
+    {
+      "id": "holdout-extended-aerospace-cockpit",
+      "category": "architecture_33d",
+      "prompt": "stretched wide-screen dark aerospace cockpit display",
+      "notes": "Tests extended wide Archivo type, dark ground, uppercase technical HUD.",
+      "traits": [
+        { "label": "dark cockpit ground", "metric": "is_dark", "eq": true },
+        { "label": "extended wide display type", "metric": "type_width", "min": 0.70 },
+        { "label": "uppercase display style", "metric": "display_style", "max": -0.30 },
+        { "label": "drafting/technical grid surface", "metric": "surface_pattern", "max": -0.15 }
+      ]
+    },
+    {
+      "id": "holdout-paired-sunday-review",
+      "category": "architecture_33d",
+      "prompt": "two-column Sunday cultural review mixing serif titles and crisp sans text",
+      "notes": "Tests split 2-column layout and paired display/body contrast.",
+      "traits": [
+        { "label": "light editorial ground", "metric": "is_dark", "eq": false },
+        { "label": "two-column layout structure", "metric": "layout_structure", "min": 0.38 },
+        { "label": "paired editorial font contrast", "metric": "type_contrast", "min": 0.55 },
+        { "label": "serif display voice", "metric": "serif_active", "eq": true }
+      ]
+    },
+    {
+      "id": "holdout-italic-opera-libretto",
+      "category": "architecture_33d",
+      "prompt": "slanted italic candlelight opera libretto",
+      "notes": "Tests italic Fraunces serif display, dark moody ground, tonal studio wash.",
+      "traits": [
+        { "label": "dark candlelit ground", "metric": "is_dark", "eq": true },
+        { "label": "italic display style", "metric": "display_style", "min": 0.35 },
+        { "label": "serif editorial voice", "metric": "serif_active", "eq": true },
+        { "label": "tonal studio wash", "metric": "surface_pattern", "min": 0.25 }
+      ]
+    },
+    {
+      "id": "holdout-graph-paper-sketchpad",
+      "category": "architecture_33d",
+      "prompt": "light graph-paper engineering lab sketchpad",
+      "notes": "Tests light drafting grid surface, monospace voice, sharp corners.",
+      "traits": [
+        { "label": "light paper ground", "metric": "is_dark", "eq": false },
+        { "label": "drafting grid surface", "metric": "surface_pattern", "max": -0.40 },
+        { "label": "monospace voice", "metric": "type_mono", "min": 0.40 },
+        { "label": "sharp technical corners", "metric": "radius", "max": 0.28 }
+      ]
+    },
+    {
+      "id": "holdout-darkroom-photo-folio",
+      "category": "architecture_33d",
+      "prompt": "soft tonal spotlight darkroom photography portfolio",
+      "notes": "Tests dark tonal studio wash, flush/quiet cards, restrained accent dominance.",
+      "traits": [
+        { "label": "dark darkroom ground", "metric": "is_dark", "eq": true },
+        { "label": "tonal studio wash", "metric": "surface_pattern", "min": 0.35 },
+        { "label": "quiet flush/tonal material", "metric": "card_material", "max": 0.42 },
+        { "label": "restrained accent dominance", "metric": "accent_dominance", "max": 0.45 }
+      ]
+    },
+    {
+      "id": "holdout-flush-poetry-chapbook",
+      "category": "architecture_33d",
+      "prompt": "borderless unboxed single-column poetry chapbook with understated accent",
+      "notes": "Tests single column, flush card material, whispered accent dominance.",
+      "traits": [
+        { "label": "light chapbook ground", "metric": "is_dark", "eq": false },
+        { "label": "single-column layout", "metric": "layout_structure", "max": 0.35 },
+        { "label": "flush editorial material", "metric": "card_material", "max": 0.30 },
+        { "label": "whispered accent dominance", "metric": "accent_dominance", "max": 0.30 }
+      ]
+    },
+    {
+      "id": "holdout-placard-gallery-plaque",
+      "category": "architecture_33d",
+      "prompt": "framed museum gallery plaque with bold color banner",
+      "notes": "Tests framed placard cards, chromatic accent dominance, uppercase signage.",
+      "traits": [
+        { "label": "framed placard material", "metric": "card_material", "min": 0.70 },
+        { "label": "chromatic accent dominance", "metric": "accent_dominance", "min": 0.65 },
+        { "label": "uppercase display style", "metric": "display_style", "max": -0.30 }
+      ]
+    },
+    {
+      "id": "holdout-broadsheet-gazette",
+      "category": "architecture_33d",
+      "prompt": "multi-column broadsheet London financial gazette",
+      "notes": "Tests high layout_structure broadsheet grid, editorial serif, print grain.",
+      "traits": [
+        { "label": "light gazette ground", "metric": "is_dark", "eq": false },
+        { "label": "broadsheet grid layout", "metric": "layout_structure", "min": 0.60 },
+        { "label": "serif editorial voice", "metric": "serif_active", "eq": true },
+        { "label": "tactile print grain", "metric": "surface_grain", "min": 0.25 }
+      ]
     }
   ],
   "counterfactual_pairs": [
@@ -374,6 +489,65 @@
       "checks": [
         { "label": "blue accent hue (215-280)", "type": "modified_hue", "metric": "accent_h", "hue_ranges": [[215, 280]] }
       ]
+    },
+    {
+      "id": "holdout-cf-width",
+      "base": "compressed narrow fashion lookbook",
+      "modified": "stretched wide fashion lookbook",
+      "checks": [
+        { "label": "base is condensed (<=0.35)", "type": "base_max", "metric": "type_width", "max": 0.35 },
+        { "label": "modified is extended (>=0.68)", "type": "modified_min", "metric": "type_width", "min": 0.68 },
+        { "label": "width delta >= +0.35", "type": "delta_min", "metric": "type_width", "min_delta": 0.35 }
+      ]
+    },
+    {
+      "id": "holdout-cf-contrast",
+      "base": "single-voice editorial newsletter",
+      "modified": "contrasting serif and sans editorial newsletter",
+      "checks": [
+        { "label": "base is unified (<=0.40)", "type": "base_max", "metric": "type_contrast", "max": 0.40 },
+        { "label": "modified is paired (>=0.58)", "type": "modified_min", "metric": "type_contrast", "min": 0.58 },
+        { "label": "contrast delta >= +0.25", "type": "delta_min", "metric": "type_contrast", "min_delta": 0.25 }
+      ]
+    },
+    {
+      "id": "holdout-cf-case",
+      "base": "all-caps modernist exhibition",
+      "modified": "cursive italic modernist exhibition",
+      "checks": [
+        { "label": "base is uppercase (<=-0.30)", "type": "base_max", "metric": "display_style", "max": -0.30 },
+        { "label": "modified is italic (>=0.30)", "type": "modified_min", "metric": "display_style", "min": 0.30 },
+        { "label": "style delta >= +0.60", "type": "delta_min", "metric": "display_style", "min_delta": 0.60 }
+      ]
+    },
+    {
+      "id": "holdout-cf-pattern",
+      "base": "clean solid architectural portfolio",
+      "modified": "blueprint drafting grid architectural portfolio",
+      "checks": [
+        { "label": "modified has drafting grid (<=-0.35)", "type": "modified_max", "metric": "surface_pattern", "max": -0.35 },
+        { "label": "pattern shifts negative (<=-0.25)", "type": "delta_max", "metric": "surface_pattern", "max_delta": -0.25 }
+      ]
+    },
+    {
+      "id": "holdout-cf-material",
+      "base": "flush rule-only literary journal",
+      "modified": "boxed framed placard literary journal",
+      "checks": [
+        { "label": "base is flush (<=0.35)", "type": "base_max", "metric": "card_material", "max": 0.35 },
+        { "label": "modified is placard (>=0.65)", "type": "modified_min", "metric": "card_material", "min": 0.65 },
+        { "label": "material delta >= +0.35", "type": "delta_min", "metric": "card_material", "min_delta": 0.35 }
+      ]
+    },
+    {
+      "id": "holdout-cf-layout",
+      "base": "single-column quiet art essay",
+      "modified": "multi-column Swiss broadsheet art essay",
+      "checks": [
+        { "label": "base is single-col (<=0.35)", "type": "base_max", "metric": "layout_structure", "max": 0.35 },
+        { "label": "modified is broadsheet (>=0.60)", "type": "modified_min", "metric": "layout_structure", "min": 0.60 },
+        { "label": "layout delta >= +0.30", "type": "delta_min", "metric": "layout_structure", "min_delta": 0.30 }
+      ]
     }
   ],
   "unseen_nudges": [
@@ -418,6 +592,55 @@
       "prompt": "slow everything down to a dreamy pace",
       "expect_decrease": ["motion_tempo"],
       "expect_preserve": ["polarity", "type_mono", "radius", "border_weight"]
+    },
+    {
+      "id": "holdout-nudge-broadsheet",
+      "anchor_id": "cambium-botanical",
+      "prompt": "reorganize into a multi-column newspaper grid",
+      "expect_increase": ["layout_structure"],
+      "expect_preserve": ["polarity", "voice_serif", "accent_chroma"]
+    },
+    {
+      "id": "holdout-nudge-wide-type",
+      "anchor_id": "brutalist-concrete",
+      "prompt": "expand the headline letterforms wider",
+      "expect_increase": ["type_width"],
+      "expect_preserve": ["polarity", "border_weight", "radius"]
+    },
+    {
+      "id": "holdout-nudge-unify-fonts",
+      "anchor_id": "haute-editorial",
+      "prompt": "use one matching typeface for headings and body",
+      "expect_decrease": ["type_contrast"],
+      "expect_preserve": ["polarity", "voice_serif", "density"]
+    },
+    {
+      "id": "holdout-nudge-allcaps",
+      "anchor_id": "candlelit-library",
+      "prompt": "set the display titles in tracked all-caps",
+      "expect_decrease": ["display_style"],
+      "expect_preserve": ["polarity", "voice_serif", "surface_pattern"]
+    },
+    {
+      "id": "holdout-nudge-studio-wash",
+      "anchor_id": "swiss-railway",
+      "prompt": "replace the grid with a soft studio vignette glow",
+      "expect_increase": ["surface_pattern"],
+      "expect_preserve": ["polarity", "layout_structure", "accent_dominance"]
+    },
+    {
+      "id": "holdout-nudge-placard",
+      "anchor_id": "monastic-stone",
+      "prompt": "enclose sections in framed exhibition placards",
+      "expect_increase": ["card_material"],
+      "expect_preserve": ["polarity", "density", "layout_structure"]
+    },
+    {
+      "id": "holdout-nudge-whispered-accent",
+      "anchor_id": "risograph-zine",
+      "prompt": "pull the accent color back so it only whispers on buttons",
+      "expect_decrease": ["accent_dominance"],
+      "expect_preserve": ["polarity", "radius", "surface_grain"]
     }
   ]
 }
