@@ -46,11 +46,27 @@
   --dropcap-scale: 2.3;
 
   --measure: 60ch;
+  --spread-max: 66rem;
   --density: 1;
   --section-gap: 3rem;
   --page-pad-y: 3.8rem;
   --header-align: left;
   --editorial-indent: 1.8rem;
+  --display-stretch: 100%;
+  --display-transform: none;
+  --display-style: normal;
+  --pattern-grid-opacity: 0;
+  --pattern-grid-color: transparent;
+  --pattern-grid-size: 28px;
+  --pattern-wash-opacity: 0;
+  --pattern-wash-light: transparent;
+  --pattern-wash-edge: transparent;
+  --accent-dominance: 0.45;
+  --accent-rule-color: var(--border);
+  --accent-dominant-text: var(--accent);
+  --placard-header-bg: var(--surface-2);
+  --placard-header-ink: var(--ink);
+  --placard-header-accent: var(--accent);
   --ui-transition: 240ms;
   --morph-duration: 380ms;
   --morph-easing: cubic-bezier(0.22, 1, 0.36, 1);
@@ -118,6 +134,38 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* Architectural drafting grid & tonal studio wash overlay */
+.surface-pattern-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.surface-pattern-overlay::before,
+.surface-pattern-overlay::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.surface-pattern-overlay::before {
+  opacity: var(--pattern-grid-opacity);
+  background-image:
+    linear-gradient(to right, var(--pattern-grid-color) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--pattern-grid-color) 1px, transparent 1px);
+  background-size: var(--pattern-grid-size) var(--pattern-grid-size);
+  background-position: top center;
+}
+
+.surface-pattern-overlay::after {
+  opacity: var(--pattern-wash-opacity);
+  background:
+    radial-gradient(ellipse 78% 58% at 50% 8%, var(--pattern-wash-light), transparent 72%),
+    radial-gradient(ellipse 110% 95% at 50% 50%, transparent 52%, var(--pattern-wash-edge) 100%);
+}
+
 /* Tactile procedural paper/film grain overlay */
 .grain-overlay {
   position: fixed;
@@ -132,6 +180,8 @@ body {
 
 /* Shell */
 .shell {
+  position: relative;
+  z-index: 1;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -208,6 +258,9 @@ body {
   margin: 0;
   font-family: var(--font-display);
   font-variation-settings: var(--fvs-display);
+  font-stretch: var(--display-stretch);
+  font-style: var(--display-style);
+  text-transform: var(--display-transform);
   font-size: clamp(2rem, calc(var(--text-display) * 0.96), 4.9rem);
   line-height: var(--leading-display);
   letter-spacing: var(--tracking-display);
@@ -232,8 +285,8 @@ body {
   height: max(1px, var(--border-w));
   width: calc(100% * var(--rule-scale));
   margin: calc(1.6rem * var(--density)) 0 0;
-  background: var(--border);
-  opacity: calc(0.25 + var(--ornament-opacity) * 0.75);
+  background: var(--accent-rule-color);
+  opacity: calc(0.32 + var(--ornament-opacity) * 0.68);
 }
 
 .manifesto-header[data-align='center'] .ornament-divider {
@@ -283,15 +336,15 @@ body {
 }
 
 .thesis-num {
-  color: var(--accent);
-  opacity: calc(0.35 + var(--ornament-opacity) * 0.65);
+  color: var(--accent-dominant-text);
+  opacity: calc(0.45 + var(--ornament-opacity) * 0.55);
 }
 
 .thesis-rule {
   flex: 1;
   max-width: 4.5rem;
   height: max(1px, var(--border-w));
-  background: var(--border);
+  background: var(--accent-rule-color);
   opacity: var(--ornament-opacity);
 }
 
@@ -299,6 +352,9 @@ body {
   margin: 0;
   font-family: var(--font-display);
   font-variation-settings: var(--fvs-display);
+  font-stretch: var(--display-stretch);
+  font-style: var(--display-style);
+  text-transform: var(--display-transform);
   font-size: var(--text-heading);
   line-height: calc(var(--leading-display) + 0.08);
   letter-spacing: calc(var(--tracking-display) * 0.65);
@@ -388,7 +444,7 @@ body {
   font-family: var(--font-mono);
   font-variation-settings: var(--fvs-mono);
   font-size: 0.76rem;
-  color: var(--accent);
+  color: var(--accent-dominant-text);
 }
 
 .specimen-controls {
@@ -1760,4 +1816,126 @@ body {
   font-variation-settings: var(--fvs-mono);
   font-size: 0.68rem;
   color: var(--ink-muted);
+}
+
+/* =========================================================================
+   Layout Structure (single -> asymmetric split -> Swiss broadsheet)
+   & Card Materiality (flush editorial -> tonal -> framed placard)
+   ========================================================================= */
+
+/* --- Card Materiality --- */
+:root[data-card-material='flush'] .specimen-card {
+  background: transparent;
+  border-left: none;
+  border-right: none;
+  border-top: max(1px, var(--border-w)) solid var(--accent-rule-color);
+  border-bottom: max(1px, var(--border-w)) solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+:root[data-card-material='placard'] .specimen-card {
+  border: max(1.5px, var(--border-w)) solid var(--accent-rule-color);
+  overflow: hidden;
+  padding: 0;
+  gap: 0;
+}
+
+:root[data-card-material='placard'] .specimen-top {
+  padding: calc(0.72rem * var(--density)) calc(1.4rem * var(--density));
+  background: var(--placard-header-bg);
+  color: var(--placard-header-ink);
+  border-bottom: max(1px, var(--border-w)) solid var(--accent-rule-color);
+}
+
+:root[data-card-material='placard'] .specimen-active-name {
+  color: var(--placard-header-accent);
+  font-weight: 600;
+}
+
+:root[data-card-material='placard'] .toggle-wrap {
+  color: var(--placard-header-ink);
+}
+
+:root[data-card-material='placard'] .specimen-controls {
+  padding: calc(1.15rem * var(--density)) calc(1.4rem * var(--density)) calc(0.95rem * var(--density));
+}
+
+:root[data-card-material='placard'] .shift-panel {
+  padding: 0 calc(1.4rem * var(--density)) calc(1.25rem * var(--density));
+}
+
+/* --- Asymmetric Split & Swiss Broadsheet Layouts (desktop >= 920px) --- */
+:root[data-layout='broadsheet'] .topbar {
+  border-bottom: max(1px, var(--border-w)) solid var(--accent-rule-color);
+  padding-bottom: 0.85rem;
+}
+
+@media (min-width: 920px) {
+  :root[data-layout='split'] .topbar,
+  :root[data-layout='split'] .manifesto-wrap,
+  :root[data-layout='broadsheet'] .topbar,
+  :root[data-layout='broadsheet'] .manifesto-wrap {
+    max-width: var(--spread-max);
+  }
+
+  :root[data-layout='split'] .manifesto-hero,
+  :root[data-layout='broadsheet'] .manifesto-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    gap: calc(2rem * var(--density));
+    align-items: start;
+    margin-bottom: var(--section-gap);
+  }
+
+  :root[data-layout='split'] .manifesto-header,
+  :root[data-layout='broadsheet'] .manifesto-header {
+    margin-bottom: 0;
+  }
+
+  :root[data-layout='split'] .specimen-card--upfront,
+  :root[data-layout='broadsheet'] .specimen-card--upfront {
+    margin-bottom: 0;
+  }
+
+  :root[data-layout='split'] .theses,
+  :root[data-layout='broadsheet'] .theses {
+    display: grid;
+    grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.82fr);
+    gap: calc(2rem * var(--density));
+    align-items: start;
+  }
+
+  :root[data-layout='broadsheet'] .manifesto-hero {
+    padding-bottom: calc(1.8rem * var(--density));
+    border-bottom: max(1px, var(--border-w)) solid var(--accent-rule-color);
+  }
+
+  :root[data-layout='broadsheet'] .manifesto-header {
+    padding-right: calc(1.6rem * var(--density));
+    border-right: max(1px, var(--border-w)) solid var(--border);
+  }
+
+  :root[data-layout='broadsheet'] .ornament-divider {
+    display: none;
+  }
+
+  :root[data-layout='broadsheet'] .theses {
+    gap: 0;
+  }
+
+  :root[data-layout='broadsheet'] .thesis {
+    padding-top: calc(0.4rem * var(--density));
+  }
+
+  :root[data-layout='broadsheet'] .thesis:first-child {
+    padding-right: calc(1.8rem * var(--density));
+    border-right: max(1px, var(--border-w)) solid var(--border);
+  }
+
+  :root[data-layout='broadsheet'] .thesis:last-child {
+    padding-left: calc(1.8rem * var(--density));
+  }
 }

@@ -26,12 +26,12 @@ export interface LensTelemetry {
 
 const SPECIMEN_GLYPHS = ['Aa', 'Ag', 'Rg', '01'];
 
-const GATE_GROUPS: Array<{ label: string; start: number; end: number }> = [
-  { label: 'Color', start: 0, end: 11 },
-  { label: 'Type', start: 11, end: 17 },
-  { label: 'Geom', start: 17, end: 21 },
-  { label: 'Layout', start: 21, end: 24 },
-  { label: 'Motion', start: 24, end: 26 },
+const GATE_GROUPS: Array<{ label: string; indices: number[] }> = [
+  { label: 'Color', indices: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 30, 32] },
+  { label: 'Type', indices: [11, 12, 13, 14, 15, 16, 27, 28, 29] },
+  { label: 'Geom', indices: [17, 18, 19, 20, 31] },
+  { label: 'Layout', indices: [21, 22, 23, 26] },
+  { label: 'Motion', indices: [24, 25] },
 ];
 
 export function resolveEffectiveLensMode(snap: SalienceSnapshot): EffectiveLensMode {
@@ -122,7 +122,14 @@ export class LensFigureController {
   private renderBalanced(d: LensTelemetry): void {
     const g = d.genome;
     const r = d.resolved;
-    const voice = r.serifActive ? 'Serif' : g.type_mono > 0.55 ? 'Mono' : 'Sans';
+    const voice =
+      r.displayVoice === 'serif'
+        ? 'Serif'
+        : r.displayVoice === 'grotesque'
+          ? 'Grotesque'
+          : g.type_mono > 0.55
+            ? 'Mono'
+            : 'Sans';
     const polarity = r.isDark ? 'Dark' : 'Light';
     const measure = `${Math.round(lerp(44, 76, g.measure))}ch`;
 
@@ -132,10 +139,10 @@ export class LensFigureController {
       for (let i = 0; i < d.gate.length; i++) if (d.gate[i] > 0.35) activeCount++;
     }
     const tokenNote = d.gate
-      ? activeCount >= 22
-        ? 'All 26 tokens updated'
+      ? activeCount >= Math.round(GENOME_DIM * 0.82)
+        ? `All ${GENOME_DIM} tokens updated`
         : `${activeCount} nudged · ${GENOME_DIM - activeCount} held`
-      : '26 continuous tokens';
+      : `${GENOME_DIM} continuous tokens`;
 
     const promptPreview = d.prompt.length > 44 ? `${d.prompt.slice(0, 42)}…` : d.prompt;
 
@@ -258,18 +265,18 @@ export class LensFigureController {
             .join('') + (d.tokens.length > 14 ? `<span class="lf-tok-more">+${d.tokens.length - 14}</span>` : '')
         : `<span class="lf-meta">“${escapeHtml(d.prompt)}” (waiting for tokenizer)</span>`;
 
-    // 2. 26-bar Preservation Gate heatmap (grouped by schema)
+    // 2. 33-bar Preservation Gate heatmap (grouped by schema)
     const gate = d.gate;
     const groupsHtml = GATE_GROUPS.map((grp) => {
       const bars: string[] = [];
-      for (let i = grp.start; i < grp.end; i++) {
-        const val = gate ? gate[i] : 1.0;
+      for (const i of grp.indices) {
+        const val = gate ? (i < gate.length ? gate[i] : 0) : 1.0;
         const pct = Math.max(8, Math.round(val * 100));
         const active = val > 0.35;
         const key = GENOME_KEYS[i];
         const title = gate
           ? `${key}: gate ${val.toFixed(2)} (${active ? 'moved' : 'locked'})`
-          : `${key}: preset (all 26 set directly)`;
+          : `${key}: preset (all ${GENOME_DIM} set directly)`;
         bars.push(
           `<span class="lf-gbar-wrap" data-dim="${key}" data-val="${val.toFixed(2)}" title="${title}"><i class="lf-gbar" data-active="${active}" style="height:${pct}%"></i></span>`
         );
@@ -284,7 +291,7 @@ export class LensFigureController {
 
     const movedCount = gate ? Array.from(gate).filter((v) => v > 0.35).length : GENOME_DIM;
     const gateStatus = gate
-      ? `${movedCount}/26 changed · ${GENOME_DIM - movedCount} held steady`
+      ? `${movedCount}/${GENOME_DIM} changed · ${GENOME_DIM - movedCount} held steady`
       : 'Enter a prompt or nudge to inspect which tokens move';
 
     const backendLabel =
@@ -318,7 +325,7 @@ export class LensFigureController {
         </div>
 
         <div class="lf-pipeline">
-          <span>Sentence embedding → 12-step flow model → 26 design tokens</span>
+          <span>Sentence embedding → 12-step flow model → ${GENOME_DIM} design tokens</span>
           <span>${latencyLabel}${salStr}</span>
         </div>
       </div>

@@ -28,7 +28,14 @@
       "measure": 0.48,
       "alignment": 0.46,
       "motion_tempo": 0.36,
-      "motion_bounce": 0.28
+      "motion_bounce": 0.28,
+      "layout_structure": 0.08,
+      "type_width": 0.5,
+      "type_contrast": 0.25,
+      "display_style": 0.12,
+      "surface_pattern": 0.22,
+      "card_material": 0.48,
+      "accent_dominance": 0.42
     }
   },
   {
@@ -60,7 +67,14 @@
       "measure": 0.64,
       "alignment": 0.06,
       "motion_tempo": 0.78,
-      "motion_bounce": 0.08
+      "motion_bounce": 0.08,
+      "layout_structure": 0.58,
+      "type_width": 0.42,
+      "type_contrast": 0.35,
+      "display_style": -0.68,
+      "surface_pattern": -0.42,
+      "card_material": 0.78,
+      "accent_dominance": 0.62
     }
   },
   {
@@ -92,7 +106,14 @@
       "measure": 0.68,
       "alignment": 0.0,
       "motion_tempo": 0.9,
-      "motion_bounce": 0.05
+      "motion_bounce": 0.05,
+      "layout_structure": 0.36,
+      "type_width": 0.46,
+      "type_contrast": 0.08,
+      "display_style": -0.45,
+      "surface_pattern": -0.58,
+      "card_material": 0.82,
+      "accent_dominance": 0.48
     }
   },
   {
@@ -124,7 +145,14 @@
       "measure": 0.72,
       "alignment": 0.0,
       "motion_tempo": 0.86,
-      "motion_bounce": 0.0
+      "motion_bounce": 0.0,
+      "layout_structure": 0.96,
+      "type_width": 0.22,
+      "type_contrast": 0.12,
+      "display_style": -0.94,
+      "surface_pattern": -0.32,
+      "card_material": 0.92,
+      "accent_dominance": 0.92
     }
   },
   {
@@ -156,7 +184,14 @@
       "measure": 0.36,
       "alignment": 0.5,
       "motion_tempo": 0.16,
-      "motion_bounce": 0.12
+      "motion_bounce": 0.12,
+      "layout_structure": 0.04,
+      "type_width": 0.5,
+      "type_contrast": 0.18,
+      "display_style": 0.78,
+      "surface_pattern": 0.76,
+      "card_material": 0.12,
+      "accent_dominance": 0.34
     }
   },
   {
@@ -188,7 +223,14 @@
       "measure": 0.78,
       "alignment": 0.04,
       "motion_tempo": 0.94,
-      "motion_bounce": 0.12
+      "motion_bounce": 0.12,
+      "layout_structure": 0.68,
+      "type_width": 0.08,
+      "type_contrast": 0.3,
+      "display_style": -0.92,
+      "surface_pattern": -0.25,
+      "card_material": 0.96,
+      "accent_dominance": 0.84
     }
   },
   {
@@ -220,7 +262,14 @@
       "measure": 0.5,
       "alignment": 0.82,
       "motion_tempo": 0.56,
-      "motion_bounce": 0.88
+      "motion_bounce": 0.88,
+      "layout_structure": 0.16,
+      "type_width": 0.56,
+      "type_contrast": 0.38,
+      "display_style": 0.42,
+      "surface_pattern": 0.68,
+      "card_material": 0.54,
+      "accent_dominance": 0.48
     }
   },
   {
@@ -252,7 +301,14 @@
       "measure": 0.76,
       "alignment": 0.08,
       "motion_tempo": 0.68,
-      "motion_bounce": 0.06
+      "motion_bounce": 0.06,
+      "layout_structure": 0.84,
+      "type_width": 0.44,
+      "type_contrast": 0.2,
+      "display_style": -0.76,
+      "surface_pattern": -0.96,
+      "card_material": 0.72,
+      "accent_dominance": 0.66
     }
   },
   {
@@ -284,7 +340,14 @@
       "measure": 0.42,
       "alignment": 0.96,
       "motion_tempo": 0.24,
-      "motion_bounce": 0.04
+      "motion_bounce": 0.04,
+      "layout_structure": 0.06,
+      "type_width": 0.5,
+      "type_contrast": 0.88,
+      "display_style": 0.86,
+      "surface_pattern": 0.18,
+      "card_material": 0.04,
+      "accent_dominance": 0.22
     }
   },
   {
@@ -316,7 +379,14 @@
       "measure": 0.58,
       "alignment": 0.44,
       "motion_tempo": 0.66,
-      "motion_bounce": 0.72
+      "motion_bounce": 0.72,
+      "layout_structure": 0.56,
+      "type_width": 0.18,
+      "type_contrast": 0.62,
+      "display_style": -0.58,
+      "surface_pattern": 0.36,
+      "card_material": 0.88,
+      "accent_dominance": 0.9
     }
   },
   {
@@ -348,7 +418,14 @@
       "measure": 0.12,
       "alignment": 0.48,
       "motion_tempo": 0.1,
-      "motion_bounce": 0.0
+      "motion_bounce": 0.0,
+      "layout_structure": 0.0,
+      "type_width": 0.5,
+      "type_contrast": 0.1,
+      "display_style": 0.08,
+      "surface_pattern": 0.0,
+      "card_material": 0.0,
+      "accent_dominance": 0.06
     }
   },
   {
@@ -380,7 +457,14 @@
       "measure": 0.62,
       "alignment": 0.16,
       "motion_tempo": 0.74,
-      "motion_bounce": 0.58
+      "motion_bounce": 0.58,
+      "layout_structure": 0.52,
+      "type_width": 0.92,
+      "type_contrast": 0.68,
+      "display_style": -0.62,
+      "surface_pattern": 0.82,
+      "card_material": 0.86,
+      "accent_dominance": 0.8
     }
   }
 ]

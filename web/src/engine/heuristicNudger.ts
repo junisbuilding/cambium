@@ -265,6 +265,73 @@ export function interpretPromptPreview(
     matchedNudge = true;
   }
 
+  // Architecture, Typography Width/Contrast/Style, Surface Pattern, Card Material, Accent Dominance
+  if (hasWord(/\b(broadsheet|swiss grid|newspaper grid|structured grid)\b/)) {
+    next.layout_structure = 0.92;
+    changes.push('Swiss broadsheet');
+    matchedNudge = true;
+  } else if (hasWord(/\b(two[- ]column|split|asymmetric|spread)\b/)) {
+    next.layout_structure = 0.56;
+    changes.push('two-column spread');
+    matchedNudge = true;
+  } else if (hasWord(/\b(single[- ]column|monograph|essay column)\b/)) {
+    next.layout_structure = 0.06;
+    changes.push('single column');
+    matchedNudge = true;
+  }
+
+  if (hasWord(/\b(condensed|narrow type|tall headlines|poster type)\b/)) {
+    next.type_width = 0.12;
+    changes.push('condensed type');
+    matchedNudge = true;
+  } else if (hasWord(/\b(extended|wide type|stretched|sci-fi display)\b/)) {
+    next.type_width = 0.92;
+    changes.push('extended type');
+    matchedNudge = true;
+  }
+
+  if (hasWord(/\b(paired fonts|editorial pairing|contrasting fonts)\b/)) {
+    next.type_contrast = 0.85;
+    changes.push('paired fonts');
+    matchedNudge = true;
+  }
+
+  if (hasWord(/\b(uppercase|all caps|caps)\b/)) {
+    next.display_style = -0.85;
+    changes.push('uppercase display');
+    matchedNudge = true;
+  } else if (hasWord(/\b(italic|italics|slanted)\b/)) {
+    next.display_style = 0.82;
+    changes.push('italic display');
+    matchedNudge = true;
+  }
+
+  if (hasWord(/\b(blueprint|grid paper|drafting grid|graph paper)\b/)) {
+    next.surface_pattern = -0.85;
+    changes.push('drafting grid');
+    matchedNudge = true;
+  } else if (hasWord(/\b(vignette|studio wash|atmospheric|candlelit)\b/)) {
+    next.surface_pattern = 0.78;
+    changes.push('studio wash');
+    matchedNudge = true;
+  }
+
+  if (hasWord(/\b(flush|borderless card|magazine rules)\b/)) {
+    next.card_material = 0.08;
+    changes.push('flush editorial');
+    matchedNudge = true;
+  } else if (hasWord(/\b(placard|framed card|boxed header)\b/)) {
+    next.card_material = 0.92;
+    changes.push('framed placard');
+    matchedNudge = true;
+  }
+
+  if (hasWord(/\b(chromatic|bauhaus|bold accent|poster framing)\b/)) {
+    next.accent_dominance = 0.9;
+    changes.push('chromatic framing');
+    matchedNudge = true;
+  }
+
   // 2. If a Golden Anchor matched strongly and prompt isn't purely a single-axis nudge, blend/jump to anchor
   if (bestAnchor && bestScore >= 4 && (!matchedNudge || words.length >= 3)) {
     const base = cloneGenome(bestAnchor.genome);

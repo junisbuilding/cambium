@@ -1,5 +1,7 @@
 import '@fontsource-variable/fraunces/full.css';
 import '@fontsource-variable/fraunces/full-italic.css';
+import '@fontsource-variable/archivo/wdth.css';
+import '@fontsource-variable/archivo/wdth-italic.css';
 import '@fontsource-variable/recursive/full.css';
 import './styles.css';
 
@@ -59,6 +61,7 @@ function mountApp(): void {
   if (!app) return;
 
   app.innerHTML = `
+    <div class="surface-pattern-overlay" aria-hidden="true"></div>
     <div class="grain-overlay" aria-hidden="true"></div>
     <div class="shell">
       <header class="topbar">
@@ -69,40 +72,42 @@ function mountApp(): void {
       </header>
 
       <main class="manifesto-wrap" id="manifesto-wrap" data-centered="false">
-        <header class="manifesto-header" id="manifesto-header" data-align="left">
-          <h1 class="manifesto-title">Interfaces that grow with intent.</h1>
-          <p class="manifesto-epigraph">
-            Cambium is a small exploration of pages that reinvent themselves in realtime.
-            Try modifying the UI through a <button type="button" class="st-trigger" id="focus-prompt-inline" title="Jump to the style prompt">plaintext prompt</button> or <button type="button" class="st-trigger" id="cycle-preset-inline" title="Try the next preset">presets</button> in the card below. 
-            Rather than generating fresh markup, prompts steer
-            <button type="button" class="st-trigger" id="open-tokens-inline" title="Open the 26-token Inspector"><span class="lex-phrase" data-balanced="26 continuous design tokens" data-design="26 color, type, and rhythm tokens" data-ml="a 26-number design vector">26 continuous design tokens</span></button>
-            through
-            <button type="button" class="st-trigger" id="open-model-inline" title="Inspect the local browser model"><span class="lex-phrase" data-balanced="a tiny model running locally in your browser" data-design="an instant local styling engine" data-ml="a small custom neural model running on your GPU">a tiny model running locally in your browser</span></button>.
-          </p>
-          <div class="ornament-divider" aria-hidden="true"></div>
-        </header>
+        <div class="manifesto-hero">
+          <header class="manifesto-header" id="manifesto-header" data-align="left">
+            <h1 class="manifesto-title">Interfaces that grow with intent.</h1>
+            <p class="manifesto-epigraph">
+              Cambium is a small exploration of pages that reinvent themselves in realtime.
+              Try modifying the UI through a <button type="button" class="st-trigger" id="focus-prompt-inline" title="Jump to the style prompt">plaintext prompt</button> or <button type="button" class="st-trigger" id="cycle-preset-inline" title="Try the next preset">presets</button> in the card below. 
+              Rather than generating fresh markup, prompts steer
+              <button type="button" class="st-trigger" id="open-tokens-inline" title="Open the 33-token Inspector"><span class="lex-phrase" data-balanced="33 continuous design tokens" data-design="33 color, type, and layout tokens" data-ml="a 33-number design vector">33 continuous design tokens</span></button>
+              through
+              <button type="button" class="st-trigger" id="open-model-inline" title="Inspect the local browser model"><span class="lex-phrase" data-balanced="a tiny model running locally in your browser" data-design="an instant local styling engine" data-ml="a small custom neural model running on your GPU">a tiny model running locally in your browser</span></button>.
+            </p>
+            <div class="ornament-divider" aria-hidden="true"></div>
+          </header>
 
-        <section class="specimen-card specimen-card--upfront" aria-label="Interactive controls and evolution shift">
-          <div class="specimen-top">
-            <span class="specimen-active-name" id="active-state-label">Cambium Botanical</span>
-            <label class="toggle-wrap" id="polarity-toggle-wrap">
-              <span>Dark</span>
-              <span class="toggle-track" id="polarity-toggle" role="switch" aria-checked="false" tabindex="0">
-                <span class="toggle-thumb"></span>
-              </span>
-            </label>
-          </div>
-          <div class="specimen-controls">
-            <button type="button" class="btn-primary" id="cycle-anchor-btn">
-              Next preset
-            </button>
-            <button type="button" class="btn-secondary" id="reset-anchor-btn">
-              Reset
-            </button>
-            <div class="nudge-row" id="nudge-row" aria-label="Quick nudges"></div>
-          </div>
-          <div class="shift-panel" id="shift-panel" aria-label="Changes from previous state"></div>
-        </section>
+          <section class="specimen-card specimen-card--upfront" aria-label="Interactive controls and evolution shift">
+            <div class="specimen-top">
+              <span class="specimen-active-name" id="active-state-label">Cambium Botanical</span>
+              <label class="toggle-wrap" id="polarity-toggle-wrap">
+                <span>Dark</span>
+                <span class="toggle-track" id="polarity-toggle" role="switch" aria-checked="false" tabindex="0">
+                  <span class="toggle-thumb"></span>
+                </span>
+              </label>
+            </div>
+            <div class="specimen-controls">
+              <button type="button" class="btn-primary" id="cycle-anchor-btn">
+                Next preset
+              </button>
+              <button type="button" class="btn-secondary" id="reset-anchor-btn">
+                Reset
+              </button>
+              <div class="nudge-row" id="nudge-row" aria-label="Quick nudges"></div>
+            </div>
+            <div class="shift-panel" id="shift-panel" aria-label="Changes from previous state"></div>
+          </section>
+        </div>
 
         <section class="theses" aria-label="Directions of exploration">
           <article class="thesis">
@@ -136,7 +141,7 @@ function mountApp(): void {
             <p class="thesis-body">
               Because the decision head is small enough to train in about a minute, the next step is
               letting a reader
-              <button type="button" class="st-trigger" data-st-id="dialect-design" data-track="design" aria-expanded="false"><span class="lex-phrase" data-balanced="nudge the model itself" data-design="teach the system your design vocabulary" data-ml="steer a personal layer on top of the model">nudge the model itself</span></button><span class="st-body" data-st-body="dialect-design" data-open="false"> (type <button type="button" class="inline-prompt" data-run-prompt="editorial" title="Run prompt: editorial">“editorial”</button>, dial back the corner radius or title weight in <button type="button" class="inline-prompt" data-open-inspector="genome" title="Open Tokens (26)">the Inspector</button>, and save that preference so future prompts like <button type="button" class="inline-prompt" data-run-prompt="magazine" title="Run prompt: magazine">“magazine”</button> or <button type="button" class="inline-prompt" data-run-prompt="monograph" title="Run prompt: monograph">“monograph”</button> already lean toward your personal taste)</span>
+              <button type="button" class="st-trigger" data-st-id="dialect-design" data-track="design" aria-expanded="false"><span class="lex-phrase" data-balanced="nudge the model itself" data-design="teach the system your design vocabulary" data-ml="steer a personal layer on top of the model">nudge the model itself</span></button><span class="st-body" data-st-body="dialect-design" data-open="false"> (type <button type="button" class="inline-prompt" data-run-prompt="editorial" title="Run prompt: editorial">“editorial”</button>, dial back the corner radius or title weight in <button type="button" class="inline-prompt" data-open-inspector="genome" title="Open Tokens (33)">the Inspector</button>, and save that preference so future prompts like <button type="button" class="inline-prompt" data-run-prompt="magazine" title="Run prompt: magazine">“magazine”</button> or <button type="button" class="inline-prompt" data-run-prompt="monograph" title="Run prompt: monograph">“monograph”</button> already lean toward your personal taste)</span>
               rather than settling for fixed weights. Keeping the base model frozen and adapting
               <button type="button" class="st-trigger" data-st-id="adapter-ml" data-track="ml" aria-expanded="false">a tiny personal layer in-browser</button><span class="st-body" data-st-body="adapter-ml" data-open="false"> (keeping the base model fixed while layering a tiny personal memory on top—matching nearby prompts in embedding space or fitting a lightweight adapter right in the browser—so edits apply instantly, stay undoable, never break unrelated styles, and export as a small shareable file)</span>
               would turn a shared prototype into a visual dialect that evolves alongside its author.
@@ -299,8 +304,9 @@ function mountApp(): void {
     serifActive = resolved.serifActive;
     applyTokensToElement(resolved);
 
-    const centered = g.alignment > 0.68;
+    const centered = g.alignment > 0.68 && resolved.layoutMode === 'single';
     manifestoWrap.dataset.centered = centered ? 'true' : 'false';
+    manifestoWrap.dataset.layout = resolved.layoutMode;
     manifestoHeader.dataset.align = centered ? 'center' : 'left';
 
     polarityToggle.dataset.on = resolved.isDark ? 'true' : 'false';
@@ -556,7 +562,7 @@ function mountApp(): void {
       stretchtext.applySalience(salience.observePassive('inspector-gate', 'ml', 'Inspected per-dimension gating', 0.12, 2), false);
     },
     onCopyTokens: () => {
-      stretchtext.applySalience(salience.observePassive('copy-tokens', 'design', 'Copied 26-token JSON', 0.12, 1), false);
+      stretchtext.applySalience(salience.observePassive('copy-tokens', 'design', 'Copied 33-token JSON', 0.12, 1), false);
     },
   });
 
@@ -612,7 +618,7 @@ function mountApp(): void {
     inspectorOpen = true;
     inspector.setOpen(true, 'genome');
     inspectorToggle.setAttribute('aria-expanded', 'true');
-    const snap = salience.observeAction('design', 'Opened 26-token inspector');
+    const snap = salience.observeAction('design', 'Opened 33-token inspector');
     stretchtext.applySalience(snap, false, openTokensInline.getBoundingClientRect().top);
   });
 

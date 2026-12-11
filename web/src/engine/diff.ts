@@ -1,5 +1,6 @@
 import {
   CambiumGenome,
+  GENOME_DIM,
   clamp,
   degToRad,
   getAccentHueDeg,
@@ -346,6 +347,95 @@ export function computeEvolutionDiff(
     });
   }
 
+  // 16. New architecture, typography & material axes (indices 26..32)
+  if (prevRes.layoutMode !== nextRes.layoutMode) {
+    const labelMap = { single: 'Single col', split: '2-col spread', broadsheet: 'Swiss grid' } as const;
+    items.push({
+      id: 'layout_structure',
+      label: `Layout: ${labelMap[nextRes.layoutMode]}`,
+      detail: `${labelMap[prevRes.layoutMode]} → ${labelMap[nextRes.layoutMode]}`,
+      magnitude: Math.min(1, 0.55 + Math.abs(next.layout_structure - prev.layout_structure) * 0.5),
+      direction: 'shift',
+      group: 'layout',
+    });
+  }
+
+  const dWidth = next.type_width - prev.type_width;
+  if (Math.abs(dWidth) > 0.16) {
+    const w0 = Math.round(lerp(62, 125, prev.type_width));
+    const w1 = Math.round(lerp(62, 125, next.type_width));
+    items.push({
+      id: 'type_width',
+      label: dWidth > 0 ? 'Wider letterforms' : 'Condensed type',
+      detail: `${w0}% → ${w1}%`,
+      magnitude: Math.abs(dWidth) * 0.86,
+      direction: dWidth > 0 ? 'up' : 'down',
+      group: 'type',
+    });
+  }
+
+  const prevPaired = prev.type_contrast >= 0.5;
+  const nextPaired = next.type_contrast >= 0.5;
+  if (prevPaired !== nextPaired) {
+    items.push({
+      id: 'type_contrast',
+      label: nextPaired ? 'Paired font voices' : 'Unified font voice',
+      detail: nextPaired ? `${nextRes.displayVoice} + ${nextRes.bodyVoice}` : nextRes.displayVoice,
+      magnitude: 0.68,
+      direction: 'shift',
+      group: 'type',
+    });
+  }
+
+  const styleLabel = (v: number) => (v <= -0.35 ? 'Uppercase' : v >= 0.35 ? 'Italic' : 'Normal');
+  if (styleLabel(prev.display_style) !== styleLabel(next.display_style)) {
+    items.push({
+      id: 'display_style',
+      label: `${styleLabel(next.display_style)} display`,
+      detail: `${styleLabel(prev.display_style)} → ${styleLabel(next.display_style)}`,
+      magnitude: Math.min(1, Math.abs(next.display_style - prev.display_style) * 0.55),
+      direction: 'shift',
+      group: 'type',
+    });
+  }
+
+  const dPat = next.surface_pattern - prev.surface_pattern;
+  if (Math.abs(dPat) > 0.25) {
+    const patLabel = (v: number) => (v < -0.15 ? 'Drafting grid' : v > 0.15 ? 'Studio wash' : 'Flat ground');
+    items.push({
+      id: 'surface_pattern',
+      label: patLabel(next.surface_pattern),
+      detail: `${patLabel(prev.surface_pattern)} → ${patLabel(next.surface_pattern)}`,
+      magnitude: Math.min(1, Math.abs(dPat) * 0.5),
+      direction: 'shift',
+      group: 'color',
+    });
+  }
+
+  if (prevRes.cardMaterial !== nextRes.cardMaterial) {
+    const matLabel = { flush: 'Flush editorial', tonal: 'Tonal sheet', placard: 'Framed placard' } as const;
+    items.push({
+      id: 'card_material',
+      label: matLabel[nextRes.cardMaterial],
+      detail: `${matLabel[prevRes.cardMaterial]} → ${matLabel[nextRes.cardMaterial]}`,
+      magnitude: 0.78,
+      direction: 'shift',
+      group: 'geometry',
+    });
+  }
+
+  const dDom = next.accent_dominance - prev.accent_dominance;
+  if (Math.abs(dDom) > 0.18) {
+    items.push({
+      id: 'accent_dominance',
+      label: dDom > 0 ? 'Bolder accent rules' : 'Quieter accent footprint',
+      detail: fmtPctDelta(dDom),
+      magnitude: Math.abs(dDom) * 0.82,
+      direction: dDom > 0 ? 'up' : 'down',
+      group: 'color',
+    });
+  }
+
   items.sort((a, b) => b.magnitude - a.magnitude);
 
   let movedCount = 0;
@@ -357,7 +447,7 @@ export function computeEvolutionDiff(
     }
   } else {
     movedCount = items.length;
-    preservedCount = Math.max(0, 26 - items.length);
+    preservedCount = Math.max(0, GENOME_DIM - items.length);
   }
 
   return {

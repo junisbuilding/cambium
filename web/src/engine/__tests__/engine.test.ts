@@ -99,6 +99,36 @@ describe('Deterministic OKLCH Contrast Guardrails', () => {
     expect(res.metrics.accentContrast).toBeGreaterThanOrEqual(3.15);
     expect(res.metrics.accentInkContrast).toBeGreaterThanOrEqual(4.6);
   });
+
+  it('resolves all 7 new expressive axes cleanly without dead states', () => {
+    const swiss = GOLDEN_ANCHORS.find((a) => a.id === 'swiss-railway')!.genome;
+    const swissRes = resolveGenome(swiss);
+    expect(swissRes.layoutMode).toBe('broadsheet');
+    expect(swissRes.displayVoice).toBe('grotesque');
+    expect(swissRes.cardMaterial).toBe('placard');
+    expect(swissRes.cssVars['--display-transform']).toBe('uppercase');
+    expect(swissRes.cssVars['--font-display']).toContain('Archivo');
+
+    const haute = GOLDEN_ANCHORS.find((a) => a.id === 'haute-editorial')!.genome;
+    const hauteRes = resolveGenome(haute);
+    expect(hauteRes.layoutMode).toBe('single');
+    expect(hauteRes.displayVoice).toBe('serif');
+    expect(hauteRes.bodyVoice).toBe('grotesque'); // type_contrast pairing
+    expect(hauteRes.cardMaterial).toBe('flush');
+    expect(hauteRes.cssVars['--display-style']).toBe('italic');
+
+    const blueprint = GOLDEN_ANCHORS.find((a) => a.id === 'midnight-blueprint')!.genome;
+    const bpRes = resolveGenome(blueprint);
+    expect(Number(bpRes.cssVars['--pattern-grid-opacity'])).toBeGreaterThan(0.7);
+    expect(Number(bpRes.cssVars['--pattern-wash-opacity'])).toBe(0);
+
+    // Extreme type_width engages Archivo even on serif themes so the slider is never dead
+    const wideSerif = cloneGenome(haute);
+    wideSerif.type_width = 0.95;
+    const wideRes = resolveGenome(wideSerif);
+    expect(wideRes.displayVoice).toBe('grotesque');
+    expect(wideRes.cssVars['--display-stretch']).toBe('122%');
+  });
 });
 
 describe('Stateful Nudge Preservation (Part-1 Preview)', () => {

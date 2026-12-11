@@ -4,7 +4,7 @@ import {
   computeEvolutionDiff,
   computePerceptualAxes,
 } from '../engine/diff';
-import { CambiumGenome } from '../engine/genome';
+import { CambiumGenome, GENOME_DIM } from '../engine/genome';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const SIZE = 188;
@@ -246,7 +246,7 @@ export class ShiftVizController {
     const inspectLink = document.createElement('button');
     inspectLink.type = 'button';
     inspectLink.className = 'shift-inspect-link';
-    inspectLink.textContent = 'Inspect 26 tokens';
+    inspectLink.textContent = `Inspect ${GENOME_DIM} tokens`;
     inspectLink.addEventListener('click', () => this.cb.onOpenInspector());
 
     actions.append(this.compareBtn, inspectLink);
@@ -276,7 +276,7 @@ export class ShiftVizController {
     this.swatchNext.style.setProperty('--sw-accent', diff.nextAccentHex);
 
     if (gate) {
-      this.gateSummary.textContent = `${diff.movedCount} of 26 tokens moved`;
+      this.gateSummary.textContent = `${diff.movedCount} of ${GENOME_DIM} tokens moved`;
     } else if (diff.topShifts.length === 0) {
       this.gateSummary.textContent = 'Initial state';
     } else {

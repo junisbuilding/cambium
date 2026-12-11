@@ -34,9 +34,18 @@ export interface CambiumGenome {
   // Motion Physics (2 dims)
   motion_tempo: number;        // [0, 1] slow meditative -> snappy
   motion_bounce: number;       // [0, 1] overdamped -> bouncy
+
+  // Expressive Architecture, Materiality & Voice (7 dims, indices 26..32)
+  layout_structure: number;    // [0, 1] 0=single-col, 0.5=2-col spread, 1=Swiss grid
+  type_width: number;          // [0, 1] 0=condensed (62%), 0.5=standard (100%), 1=extended (125%)
+  type_contrast: number;       // [0, 1] 0=unified family, 1=editorial display/body pair
+  display_style: number;       // [-1, 1] -1=uppercase, 0=sentence, +1=italic
+  surface_pattern: number;     // [-1, 1] -1=drafting grid, 0=flat, +1=studio wash
+  card_material: number;       // [0, 1] 0=flush editorial, 0.5=tonal sheet, 1=framed placard
+  accent_dominance: number;    // [0, 1] 0=whispered CTA, 0.5=balanced, 1=chromatic poster
 }
 
-export const GENOME_DIM = 26;
+export const GENOME_DIM = 33;
 
 export const GENOME_KEYS: readonly (keyof CambiumGenome)[] = [
   'polarity',
@@ -65,7 +74,52 @@ export const GENOME_KEYS: readonly (keyof CambiumGenome)[] = [
   'alignment',
   'motion_tempo',
   'motion_bounce',
+  'layout_structure',
+  'type_width',
+  'type_contrast',
+  'display_style',
+  'surface_pattern',
+  'card_material',
+  'accent_dominance',
 ] as const;
+
+export const SIGNED_GENOME_INDICES = new Set<number>([2, 3, 5, 6, 9, 29, 30]);
+
+export const GENOME_NEUTRAL_DEFAULTS: Record<keyof CambiumGenome, number> = {
+  polarity: 0.9,
+  ground_depth: 0.5,
+  bg_hue_cos: 1,
+  bg_hue_sin: 0,
+  bg_chroma: 0.2,
+  accent_hue_cos: 1,
+  accent_hue_sin: 0,
+  accent_chroma: 0.5,
+  accent_lightness: 0.5,
+  secondary_hue_shift: 0,
+  surface_grain: 0.25,
+  voice_serif: 0.5,
+  type_mono: 0,
+  type_organic: 0.3,
+  display_weight: 0.5,
+  type_scale: 0.5,
+  tracking_leading: 0.5,
+  radius: 0.4,
+  border_weight: 0.35,
+  elevation: 0.2,
+  ornament_rules: 0.5,
+  density: 0.5,
+  measure: 0.5,
+  alignment: 0.3,
+  motion_tempo: 0.5,
+  motion_bounce: 0.2,
+  layout_structure: 0.08,
+  type_width: 0.5,
+  type_contrast: 0.25,
+  display_style: 0,
+  surface_pattern: 0,
+  card_material: 0.5,
+  accent_dominance: 0.45,
+};
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -134,6 +188,13 @@ export function clampGenome(g: CambiumGenome): CambiumGenome {
     alignment: clamp(g.alignment, 0, 1),
     motion_tempo: clamp(g.motion_tempo, 0, 1),
     motion_bounce: clamp(g.motion_bounce, 0, 1),
+    layout_structure: clamp(g.layout_structure, 0, 1),
+    type_width: clamp(g.type_width, 0, 1),
+    type_contrast: clamp(g.type_contrast, 0, 1),
+    display_style: clamp(g.display_style, -1, 1),
+    surface_pattern: clamp(g.surface_pattern, -1, 1),
+    card_material: clamp(g.card_material, 0, 1),
+    accent_dominance: clamp(g.accent_dominance, 0, 1),
   };
 }
 
@@ -148,7 +209,8 @@ export function genomeToVector(g: CambiumGenome): Float32Array {
 export function vectorToGenome(vec: ArrayLike<number>): CambiumGenome {
   const raw = {} as Record<keyof CambiumGenome, number>;
   for (let i = 0; i < GENOME_DIM; i++) {
-    raw[GENOME_KEYS[i]] = Number.isFinite(vec[i]) ? vec[i] : 0;
+    const key = GENOME_KEYS[i];
+    raw[key] = i < vec.length && Number.isFinite(vec[i]) ? vec[i] : GENOME_NEUTRAL_DEFAULTS[key];
   }
   return clampGenome(raw as CambiumGenome);
 }

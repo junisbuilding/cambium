@@ -1,9 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CambiumGenome",
-  "version": "1.0.0",
-  "dimensions": 26,
-  "description": "Canonical 26-dimensional continuous design genome shared between the browser token engine and ML training pipeline.",
+  "version": "2.0.0",
+  "dimensions": 33,
+  "description": "Canonical 33-dimensional continuous design genome shared between the browser token engine and ML training pipeline.",
   "fields": [
     { "index": 0,  "name": "polarity",            "group": "color",    "range": [0, 1],  "circular": false, "description": "0 = dark ground, 1 = light ground" },
     { "index": 1,  "name": "ground_depth",        "group": "color",    "range": [0, 1],  "circular": false, "description": "0 = deep/muted ground, 1 = extreme obsidian or crisp gallery white" },
@@ -34,6 +34,14 @@
     { "index": 23, "name": "alignment",           "group": "layout",   "range": [0, 1],  "circular": false, "description": "0 = structured left grid, 0.5 = editorial offset, 1 = ceremonial centered" },
 
     { "index": 24, "name": "motion_tempo",        "group": "motion",   "range": [0, 1],  "circular": false, "description": "0 = slow meditative liquid drift, 1 = snappy crisp mechanical settle" },
-    { "index": 25, "name": "motion_bounce",       "group": "motion",   "range": [0, 1],  "circular": false, "description": "0 = overdamped calm settle, 1 = lively playful spring elasticity" }
+    { "index": 25, "name": "motion_bounce",       "group": "motion",   "range": [0, 1],  "circular": false, "description": "0 = overdamped calm settle, 1 = lively playful spring elasticity" },
+
+    { "index": 26, "name": "layout_structure",    "group": "layout",   "range": [0, 1],  "circular": false, "description": "0 = single-column monograph, 0.5 = asymmetric two-column editorial spread, 1 = structured Swiss broadsheet grid" },
+    { "index": 27, "name": "type_width",          "group": "type",     "range": [0, 1],  "circular": false, "description": "Variable width axis (Archivo): 0 = condensed poster (62%), 0.5 = standard (100%), 1 = extended wide (125%)" },
+    { "index": 28, "name": "type_contrast",       "group": "type",     "range": [0, 1],  "circular": false, "description": "0 = unified single font voice, 1 = contrasting editorial display/body pairing" },
+    { "index": 29, "name": "display_style",       "group": "type",     "range": [-1, 1], "circular": false, "description": "-1 = tracked architectural UPPERCASE, 0 = sentence case, +1 = expressive italic display" },
+    { "index": 30, "name": "surface_pattern",     "group": "color",    "range": [-1, 1], "circular": false, "description": "-1 = architectural drafting/blueprint grid, 0 = pure clean flat ground, +1 = subtle tonal studio wash" },
+    { "index": 31, "name": "card_material",       "group": "geometry", "range": [0, 1],  "circular": false, "description": "0 = flush rule-bound editorial, 0.5 = tonal elevated card, 1 = framed architectural placard" },
+    { "index": 32, "name": "accent_dominance",    "group": "color",    "range": [0, 1],  "circular": false, "description": "0 = whispered CTA-only accent, 0.5 = balanced, 1 = chromatic poster rules & framing" }
   ]
 }

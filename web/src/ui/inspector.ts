@@ -72,6 +72,8 @@ const SLIDER_GROUPS: Array<{ title: string; items: SliderDef[] }> = [
       { id: 'accent_lightness', label: 'accent_lightness', min: 0, max: 1, step: 0.01, read: (g) => g.accent_lightness, write: (g, v) => (g.accent_lightness = v), format: (v) => v.toFixed(2) },
       { id: 'secondary_hue_shift', label: 'secondary_shift', min: -1, max: 1, step: 0.02, read: (g) => g.secondary_hue_shift, write: (g, v) => (g.secondary_hue_shift = v), format: (v) => `${Math.round(v * 180)}°` },
       { id: 'surface_grain', label: 'surface_grain', min: 0, max: 1, step: 0.01, read: (g) => g.surface_grain, write: (g, v) => (g.surface_grain = v), format: (v) => v.toFixed(2) },
+      { id: 'surface_pattern', label: 'surface_pattern (grid ↔ wash)', min: -1, max: 1, step: 0.02, read: (g) => g.surface_pattern, write: (g, v) => (g.surface_pattern = v), format: (v) => v <= -0.1 ? `grid ${Math.abs(v).toFixed(2)}` : v >= 0.1 ? `wash +${v.toFixed(2)}` : 'flat' },
+      { id: 'accent_dominance', label: 'accent_dominance', min: 0, max: 1, step: 0.01, read: (g) => g.accent_dominance, write: (g, v) => (g.accent_dominance = v), format: (v) => v.toFixed(2) },
     ],
   },
   {
@@ -83,6 +85,9 @@ const SLIDER_GROUPS: Array<{ title: string; items: SliderDef[] }> = [
       { id: 'display_weight', label: 'display_weight', min: 0, max: 1, step: 0.01, read: (g) => g.display_weight, write: (g, v) => (g.display_weight = v), format: (v) => v.toFixed(2) },
       { id: 'type_scale', label: 'type_scale', min: 0, max: 1, step: 0.01, read: (g) => g.type_scale, write: (g, v) => (g.type_scale = v), format: (v) => v.toFixed(2) },
       { id: 'tracking_leading', label: 'tracking_leading', min: 0, max: 1, step: 0.01, read: (g) => g.tracking_leading, write: (g, v) => (g.tracking_leading = v), format: (v) => v.toFixed(2) },
+      { id: 'type_width', label: 'type_width (wdth)', min: 0, max: 1, step: 0.01, read: (g) => g.type_width, write: (g, v) => (g.type_width = v), format: (v) => `${Math.round(62 + (125 - 62) * v)}%` },
+      { id: 'type_contrast', label: 'type_contrast (pairing)', min: 0, max: 1, step: 0.01, read: (g) => g.type_contrast, write: (g, v) => (g.type_contrast = v), format: (v) => v >= 0.5 ? 'paired' : 'unified' },
+      { id: 'display_style', label: 'display_style (CAPS ↔ italic)', min: -1, max: 1, step: 0.02, read: (g) => g.display_style, write: (g, v) => (g.display_style = v), format: (v) => v <= -0.35 ? 'UPPER' : v >= 0.35 ? 'italic' : 'normal' },
     ],
   },
   {
@@ -92,6 +97,7 @@ const SLIDER_GROUPS: Array<{ title: string; items: SliderDef[] }> = [
       { id: 'border_weight', label: 'border_weight', min: 0, max: 1, step: 0.01, read: (g) => g.border_weight, write: (g, v) => (g.border_weight = v), format: (v) => v.toFixed(2) },
       { id: 'elevation', label: 'elevation', min: 0, max: 1, step: 0.01, read: (g) => g.elevation, write: (g, v) => (g.elevation = v), format: (v) => v.toFixed(2) },
       { id: 'ornament_rules', label: 'ornament_rules', min: 0, max: 1, step: 0.01, read: (g) => g.ornament_rules, write: (g, v) => (g.ornament_rules = v), format: (v) => v.toFixed(2) },
+      { id: 'card_material', label: 'card_material (flush ↔ placard)', min: 0, max: 1, step: 0.01, read: (g) => g.card_material, write: (g, v) => (g.card_material = v), format: (v) => v < 0.3 ? 'flush' : v >= 0.72 ? 'placard' : 'tonal' },
     ],
   },
   {
@@ -100,6 +106,7 @@ const SLIDER_GROUPS: Array<{ title: string; items: SliderDef[] }> = [
       { id: 'density', label: 'density', min: 0, max: 1, step: 0.01, read: (g) => g.density, write: (g, v) => (g.density = v), format: (v) => v.toFixed(2) },
       { id: 'measure', label: 'measure', min: 0, max: 1, step: 0.01, read: (g) => g.measure, write: (g, v) => (g.measure = v), format: (v) => v.toFixed(2) },
       { id: 'alignment', label: 'alignment', min: 0, max: 1, step: 0.01, read: (g) => g.alignment, write: (g, v) => (g.alignment = v), format: (v) => v.toFixed(2) },
+      { id: 'layout_structure', label: 'layout_structure', min: 0, max: 1, step: 0.01, read: (g) => g.layout_structure, write: (g, v) => (g.layout_structure = v), format: (v) => v >= 0.74 ? 'grid' : v >= 0.38 ? '2-col' : '1-col' },
     ],
   },
   {
@@ -121,12 +128,12 @@ export interface InspectorCallbacks {
   onCopyTokens?: () => void;
 }
 
-const GATE_GROUPS: Array<{ label: string; start: number; end: number }> = [
-  { label: 'Color', start: 0, end: 11 },
-  { label: 'Type', start: 11, end: 17 },
-  { label: 'Geom', start: 17, end: 21 },
-  { label: 'Layout', start: 21, end: 24 },
-  { label: 'Motion', start: 24, end: 26 },
+const GATE_GROUPS: Array<{ label: string; indices: number[] }> = [
+  { label: 'Color', indices: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 30, 32] },
+  { label: 'Type', indices: [11, 12, 13, 14, 15, 16, 27, 28, 29] },
+  { label: 'Geom', indices: [17, 18, 19, 20, 31] },
+  { label: 'Layout', indices: [21, 22, 23, 26] },
+  { label: 'Motion', indices: [24, 25] },
 ];
 
 function escapeHtml(s: string): string {
@@ -238,8 +245,8 @@ export class InspectorController {
     const gate = data.gate;
     const groupsHtml = GATE_GROUPS.map((grp) => {
       const bars: string[] = [];
-      for (let i = grp.start; i < grp.end; i++) {
-        const val = gate ? gate[i] : 1.0;
+      for (const i of grp.indices) {
+        const val = gate ? (i < gate.length ? gate[i] : 0) : 1.0;
         const pct = Math.max(8, Math.round(val * 100));
         const active = val > 0.35;
         const key = GENOME_KEYS[i];
@@ -257,20 +264,20 @@ export class InspectorController {
 
     const movedCount = gate ? Array.from(gate).filter((v) => v > 0.35).length : GENOME_DIM;
     const gateNote = gate
-      ? `${movedCount}/26 changed · ${GENOME_DIM - movedCount} held steady`
+      ? `${movedCount}/${GENOME_DIM} changed · ${GENOME_DIM - movedCount} held steady`
       : 'Submit a prompt or nudge to see live gating';
 
     this.modelBody.innerHTML = `
       <div class="metrics-grid">
         <div class="metric-box">Runtime<strong>${runtimeStr}</strong></div>
         <div class="metric-box">Last Inference<strong>${latencyStr}</strong></div>
-        <div class="metric-box">Text Encoder<strong>all-MiniLM-L6-v2</strong></div>
+        <div class="metric-box">Text Encoder<strong>all-MiniLM-L6-v2 (finetuned)</strong></div>
         <div class="metric-box">Decision Head<strong>1.56M · 12-step flow</strong></div>
       </div>
 
       <p class="model-blurb">
         Every prompt runs locally in your browser with zero server calls: a lightweight sentence-embedding
-        model reads the text, and a small custom flow model steers only the relevant design tokens.
+        model reads the text, and a small custom flow model steers the relevant design tokens.
       </p>
 
       <div class="slider-group-title">Last Input Tokens</div>
@@ -322,7 +329,7 @@ export class InspectorController {
     const tabGenome = document.createElement('button');
     tabGenome.type = 'button';
     tabGenome.className = 'tab-btn';
-    tabGenome.textContent = 'Tokens (26)';
+    tabGenome.textContent = `Tokens (${GENOME_DIM})`;
     tabGenome.setAttribute('aria-selected', 'false');
 
     const tabModel = document.createElement('button');
@@ -435,7 +442,7 @@ export class InspectorController {
       try {
         await navigator.clipboard.writeText(payload);
         this.cb.onCopyTokens?.();
-        copyBtn.textContent = 'Copied 26-token JSON';
+        copyBtn.textContent = `Copied ${GENOME_DIM}-token JSON`;
         setTimeout(() => (copyBtn.textContent = 'Copy Token JSON'), 1600);
       } catch {
         copyBtn.textContent = 'Clipboard unavailable';
