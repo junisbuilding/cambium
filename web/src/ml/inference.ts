@@ -33,40 +33,40 @@ function dot384(a: Float32Array, b: Float32Array): number {
   return acc;
 }
 
-function sampleGaussianNoise(seed?: number): Float32Array {
+function sampleGaussianNoise(dim = GENOME_DIM, seed?: number): Float32Array {
   // Deterministic Box-Muller PRNG when seed is given, crypto/Math.random otherwise
   let state = seed !== undefined ? (seed ^ 0x9e3779b9) >>> 0 : (Math.random() * 0xffffffff) >>> 0;
   const nextU = () => {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
     return Math.max(1e-7, (state >>> 0) / 4294967296);
   };
-  const out = new Float32Array(GENOME_DIM);
-  for (let i = 0; i < GENOME_DIM; i += 2) {
+  const out = new Float32Array(dim);
+  for (let i = 0; i < dim; i += 2) {
     const u1 = nextU();
     const u2 = nextU();
     const mag = Math.sqrt(-2.0 * Math.log(u1));
     const ang = 2.0 * Math.PI * u2;
     out[i] = mag * Math.cos(ang);
-    if (i + 1 < GENOME_DIM) out[i + 1] = mag * Math.sin(ang);
+    if (i + 1 < dim) out[i + 1] = mag * Math.sin(ang);
   }
   return out;
 }
 
 function summarizeGate(gate: Float32Array): string {
-  const groups: Array<[string, number, number]> = [
-    ['color', 0, 11],
-    ['typography', 11, 17],
-    ['geometry', 17, 21],
-    ['layout', 21, 24],
-    ['motion', 24, 26],
+  const groups: Array<[string, number[]]> = [
+    ['color', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 30, 32]],
+    ['typography', [11, 12, 13, 14, 15, 16, 27, 28, 29]],
+    ['geometry', [17, 18, 19, 20, 31]],
+    ['layout', [21, 22, 23, 26]],
+    ['motion', [24, 25]],
   ];
 
   let totalActive = 0;
-  for (let i = 0; i < GENOME_DIM; i++) {
+  for (let i = 0; i < gate.length; i++) {
     if (gate[i] > 0.35) totalActive++;
   }
 
-  if (totalActive >= 22) {
+  if (totalActive >= Math.round(gate.length * 0.8)) {
     return 'Evolved full aesthetic';
   }
   if (totalActive === 0) {
@@ -74,10 +74,10 @@ function summarizeGate(gate: Float32Array): string {
   }
 
   const activeGroups: string[] = [];
-  for (const [label, lo, hi] of groups) {
+  for (const [label, indices] of groups) {
     let any = false;
-    for (let i = lo; i < hi; i++) {
-      if (gate[i] > 0.35) {
+    for (const i of indices) {
+      if (i < gate.length && gate[i] > 0.35) {
         any = true;
         break;
       }
@@ -98,6 +98,7 @@ export class CambiumInferenceEngine {
   private cpu: CpuCambiumEngine;
   private designProto: Float32Array;
   private mlProto: Float32Array;
+  public readonly modelDim: number;
   public readonly backend: InferenceBackend;
 
   private constructor(
@@ -107,6 +108,7 @@ export class CambiumInferenceEngine {
     this.tokenizer = new BertWordPieceTokenizer(assets.vocab);
     this.gpu = gpu;
     this.cpu = new CpuCambiumEngine(assets);
+    this.modelDim = assets.flowManifest.meta.genome_dim;
     this.designProto = this.cpu.encodeTokenIds(this.tokenizer.encode(DESIGN_PROTO_PROMPT));
     this.mlProto = this.cpu.encodeTokenIds(this.tokenizer.encode(ML_PROTO_PROMPT));
     this.backend = gpu ? 'webgpu' : 'cpu';
@@ -127,13 +129,13 @@ export class CambiumInferenceEngine {
       onProgress?.(0.98, 'Warming up WebGPU pipeline…');
       try {
         const testIds = engine.tokenizer.encode('warm botanical');
-        const neutral = new Float32Array(GENOME_DIM).fill(0.5);
+        const neutral = new Float32Array(engine.modelDim).fill(0.5);
         neutral[2] = 1;
         neutral[3] = 0;
         neutral[5] = 1;
         neutral[6] = 0;
-        const { zOut } = await gpu.infer(testIds, neutral, sampleGaussianNoise(1));
-        for (let i = 0; i < GENOME_DIM; i++) {
+        const { zOut } = await gpu.infer(testIds, neutral, sampleGaussianNoise(engine.modelDim, 1));
+        for (let i = 0; i < engine.modelDim; i++) {
           if (!Number.isFinite(zOut[i])) throw new Error('Non-finite WebGPU output');
         }
       } catch (err) {
@@ -161,26 +163,33 @@ export class CambiumInferenceEngine {
     const t0 = performance.now();
     const tokens = this.tokenizer.encodeWithTokens(prompt);
     const ids = tokens.map((t) => t.id);
-    const zCurr = genomeToVector(zCurrGenome);
-    const noise = sampleGaussianNoise(seed);
+    const fullCurr = genomeToVector(zCurrGenome);
+    const zCurr = fullCurr.subarray(0, this.modelDim);
+    const noise = sampleGaussianNoise(this.modelDim, seed);
     if (noiseScale !== 1) {
       for (let i = 0; i < noise.length; i++) noise[i] *= noiseScale;
     }
 
-    let zOut: Float32Array;
-    let gate: Float32Array;
+    let rawZOut: Float32Array;
+    let rawGate: Float32Array;
     let embedding: Float32Array;
     if (this.gpu) {
       const res = await this.gpu.infer(ids, zCurr, noise, undefined, guidanceScale);
-      zOut = res.zOut;
-      gate = res.gate;
+      rawZOut = res.zOut;
+      rawGate = res.gate;
       embedding = res.embedding;
     } else {
       embedding = this.cpu.encodeTokenIds(ids);
       const res = this.cpu.sampleFlow(embedding, zCurr, noise, undefined, guidanceScale);
-      zOut = res.zOut;
-      gate = res.gate;
+      rawZOut = res.zOut;
+      rawGate = res.gate;
     }
+
+    // Back-compat pad if running a 26-dim checkpoint against a 33-dim genome
+    const zOut = new Float32Array(fullCurr);
+    zOut.set(rawZOut, 0);
+    const gate = new Float32Array(GENOME_DIM);
+    gate.set(rawGate, 0);
 
     const salienceDelta = dot384(embedding, this.mlProto) - dot384(embedding, this.designProto);
     const latencyMs = performance.now() - t0;
@@ -212,6 +221,7 @@ export class CambiumInferenceEngine {
       noise: number[];
       guidance_scale?: number;
       expected_z_out: number[];
+      expected_z_out_e2e?: number[];
     }>;
 
     const cases: Array<{ prompt: string; mae: number; latencyMs: number }> = [];
@@ -227,11 +237,13 @@ export class CambiumInferenceEngine {
         : this.cpu.sampleFlow(this.cpu.encodeTokenIds(ids), zCurr, noise, undefined, fx.guidance_scale);
       const latencyMs = performance.now() - t0;
 
+      const expected = fx.expected_z_out_e2e ?? fx.expected_z_out;
+      const dim = Math.min(res.zOut.length, expected.length);
       let mae = 0;
-      for (let i = 0; i < GENOME_DIM; i++) {
-        mae += Math.abs(res.zOut[i] - fx.expected_z_out[i]);
+      for (let i = 0; i < dim; i++) {
+        mae += Math.abs(res.zOut[i] - expected[i]);
       }
-      mae /= GENOME_DIM;
+      mae /= dim;
       maxMae = Math.max(maxMae, mae);
       cases.push({ prompt: fx.prompt, mae: Number(mae.toFixed(5)), latencyMs: Number(latencyMs.toFixed(2)) });
     }

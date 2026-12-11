@@ -1,4 +1,3 @@
-import { GENOME_DIM } from '../engine/genome';
 import { projectGenomeVector } from './cpuEngine';
 import {
   BinaryPackManifest,
@@ -29,12 +28,26 @@ struct Params {
 
 @group(0) @binding(0) var<uniform> P: Params;
 @group(0) @binding(1) var<storage, read> minilm_u32: array<u32>;
-@group(0) @binding(2) var<storage, read> flow_f32: array<f32>;
+@group(0) @binding(2) var<storage, read> flow_u32: array<u32>;
 @group(0) @binding(3) var<storage, read> token_ids: array<u32>;
 @group(0) @binding(4) var<storage, read_write> arena: array<f32>;
 
 fn u32_as_f32(idx: u32) -> f32 {
   return bitcast<f32>(minilm_u32[idx]);
+}
+
+fn flow_as_f32(idx: u32) -> f32 {
+  return bitcast<f32>(flow_u32[idx]);
+}
+
+fn minilm_f16_at(u32_base: u32, elem_idx: u32) -> f32 {
+  let pair = unpack2x16float(minilm_u32[u32_base + (elem_idx >> 1u)]);
+  return select(pair.x, pair.y, (elem_idx & 1u) != 0u);
+}
+
+fn flow_f16_at(u32_base: u32, elem_idx: u32) -> f32 {
+  let pair = unpack2x16float(flow_u32[u32_base + (elem_idx >> 1u)]);
+  return select(pair.x, pair.y, (elem_idx & 1u) != 0u);
 }
 
 // Fast accurate erf approximation (Abramowitz & Stegun 7.1.26) matching PyTorch GELU
@@ -121,6 +134,67 @@ fn bert_embed_ln(
   }
 }
 
+// Kernel 1b: BERT Word (int4_g32) + Pos + Type0 + LayerNorm (1 workgroup per token)
+@compute @workgroup_size(64)
+fn bert_embed_ln_i4(
+  @builtin(workgroup_id) wid: vec3<u32>,
+  @builtin(local_invocation_id) lid: vec3<u32>
+) {
+  let t = wid.x;
+  let tid = lid.x;
+  let H = P.p1;
+  let token_id = token_ids[t];
+  let out_off = bitcast<u32>(P.f1) + t * H;
+
+  let w_row_words = P.p2 + token_id * (H >> 3u);
+  let n_groups = H >> 5u;
+  let scale_row_u32 = P.p3 + token_id * (n_groups >> 1u);
+  let pos_row = P.p4 + t * H;
+  let type0 = P.p5;
+
+  var local_sum = 0.0;
+  var d = tid;
+  while (d < H) {
+    let word = minilm_u32[w_row_words + (d >> 3u)];
+    let q_val = f32((word >> ((d & 7u) * 4u)) & 0xFu) - 8.0;
+    let sc = minilm_f16_at(scale_row_u32, d >> 5u);
+    let val = q_val * sc + u32_as_f32(pos_row + d) + u32_as_f32(type0 + d);
+    sh_tok[d] = val;
+    local_sum += val;
+    d += 64u;
+  }
+
+  sh_reduce[tid] = local_sum;
+  workgroupBarrier();
+  for (var stride = 32u; stride > 0u; stride >>= 1u) {
+    if (tid < stride) { sh_reduce[tid] += sh_reduce[tid + stride]; }
+    workgroupBarrier();
+  }
+  let mean = sh_reduce[0] / f32(H);
+
+  var local_var = 0.0;
+  d = tid;
+  while (d < H) {
+    let diff = sh_tok[d] - mean;
+    local_var += diff * diff;
+    d += 64u;
+  }
+  sh_reduce[tid] = local_var;
+  workgroupBarrier();
+  for (var stride = 32u; stride > 0u; stride >>= 1u) {
+    if (tid < stride) { sh_reduce[tid] += sh_reduce[tid + stride]; }
+    workgroupBarrier();
+  }
+  let inv_std = inverseSqrt(sh_reduce[0] / f32(H) + P.f0);
+
+  d = tid;
+  while (d < H) {
+    let normed = (sh_tok[d] - mean) * inv_std;
+    arena[out_off + d] = normed * u32_as_f32(P.p6 + d) + u32_as_f32(P.p7 + d);
+    d += 64u;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Kernel 2: Int8 Quantized Linear (inDim multiple of 4)
 // p0=inOff, p1=outOff, p2=inDim, p3=outDim, p4=wQWordOff, p5=scaleWordOff,
@@ -164,6 +238,54 @@ fn linear_i8(
     arena[out_idx] = arena[out_idx] + val;
   } else {
     arena[out_idx] = val;
+  }
+}
+
+// Kernel 2b: Int4 Group-32 Quantized Linear (inDim multiple of 32, even group count)
+@compute @workgroup_size(64)
+fn linear_i4(
+  @builtin(global_invocation_id) gid: vec3<u32>
+) {
+  let o = gid.x;
+  let t = gid.y;
+  let out_dim = P.p3;
+  if (o >= out_dim) { return; }
+
+  let in_dim = P.p2;
+  let in_base = P.p0 + t * in_dim;
+  let w_words_per_row = in_dim >> 3u;
+  let w_row_base = P.p4 + o * w_words_per_row;
+  let n_groups = in_dim >> 5u;
+  let scale_row_u32 = P.p5 + o * (n_groups >> 1u);
+
+  var acc = u32_as_f32(P.p6 + o);
+  for (var g = 0u; g < n_groups; g += 1u) {
+    let sc = minilm_f16_at(scale_row_u32, g);
+    let g_word_base = w_row_base + (g << 2u);
+    let g_in_base = in_base + (g << 5u);
+    var dot32 = 0.0;
+    for (var w4 = 0u; w4 < 4u; w4 += 1u) {
+      let word = minilm_u32[g_word_base + w4];
+      let kb = g_in_base + (w4 << 3u);
+      dot32 += arena[kb] * (f32(word & 0xFu) - 8.0)
+             + arena[kb + 1u] * (f32((word >> 4u) & 0xFu) - 8.0)
+             + arena[kb + 2u] * (f32((word >> 8u) & 0xFu) - 8.0)
+             + arena[kb + 3u] * (f32((word >> 12u) & 0xFu) - 8.0)
+             + arena[kb + 4u] * (f32((word >> 16u) & 0xFu) - 8.0)
+             + arena[kb + 5u] * (f32((word >> 20u) & 0xFu) - 8.0)
+             + arena[kb + 6u] * (f32((word >> 24u) & 0xFu) - 8.0)
+             + arena[kb + 7u] * (f32((word >> 28u) & 0xFu) - 8.0);
+    }
+    acc += dot32 * sc;
+  }
+
+  let out_idx = P.p1 + t * out_dim + o;
+  if (P.p7 == 1u) {
+    arena[out_idx] = gelu_exact(acc);
+  } else if (P.p7 == 2u) {
+    arena[out_idx] = arena[out_idx] + acc;
+  } else {
+    arena[out_idx] = acc;
   }
 }
 
@@ -343,9 +465,33 @@ fn linear_f32(
 
   let in_dim = P.p2;
   let w_base = P.p4 + o * in_dim;
-  var acc = flow_f32[P.p5 + o];
+  var acc = flow_as_f32(P.p5 + o);
   for (var k = 0u; k < in_dim; k += 1u) {
-    acc += arena[P.p0 + k] * flow_f32[w_base + k];
+    acc += arena[P.p0 + k] * flow_as_f32(w_base + k);
+  }
+  if (P.p6 == 1u) {
+    arena[P.p1 + o] = silu(acc);
+  } else if (P.p6 == 2u) {
+    arena[P.p1 + o] = arena[P.p1 + o] + acc;
+  } else {
+    arena[P.p1 + o] = acc;
+  }
+}
+
+// Kernel 6b: Flow Head fp16-weight Linear (supports arbitrary even or odd inDim)
+@compute @workgroup_size(64)
+fn linear_f16(
+  @builtin(global_invocation_id) gid: vec3<u32>
+) {
+  let o = gid.x;
+  let out_dim = P.p3;
+  if (o >= out_dim) { return; }
+
+  let in_dim = P.p2;
+  let w_elem_base = o * in_dim;
+  var acc = flow_as_f32(P.p5 + o);
+  for (var k = 0u; k < in_dim; k += 1u) {
+    acc += arena[P.p0 + k] * flow_f16_at(P.p4, w_elem_base + k);
   }
   if (P.p6 == 1u) {
     arena[P.p1 + o] = silu(acc);
@@ -401,7 +547,7 @@ fn flow_layernorm(
 
   d = tid;
   while (d < D) {
-    var val = (sh_tok[d] - mean) * inv_std * flow_f32[P.p3 + d] + flow_f32[P.p4 + d];
+    var val = (sh_tok[d] - mean) * inv_std * flow_as_f32(P.p3 + d) + flow_as_f32(P.p4 + d);
     if (P.p5 == 1u) {
       val = silu(val);
     }
@@ -420,7 +566,7 @@ fn flow_layernorm(
 //       arena[p4+i] = gate
 //       arena[p5+i] = (1 - gate) * arena[p2+i] + gate * arena[p3+i]
 // ---------------------------------------------------------------------------
-@compute @workgroup_size(32)
+@compute @workgroup_size(64)
 fn flow_misc(
   @builtin(local_invocation_id) lid: vec3<u32>
 ) {
@@ -468,6 +614,7 @@ export class WebGpuCambiumEngine {
   private device: GPUDevice;
   private mm: BinaryPackManifest<MiniLmMeta>;
   private fm: BinaryPackManifest<FlowHeadMeta>;
+  public readonly genomeDim: number;
 
   private uniformBuf: GPUBuffer;
   private minilmBuf: GPUBuffer;
@@ -522,6 +669,8 @@ export class WebGpuCambiumEngine {
     this.device = device;
     this.mm = assets.minilmManifest;
     this.fm = assets.flowManifest;
+    this.genomeDim = this.fm.meta.genome_dim;
+    const G = this.genomeDim;
 
     const maxT = this.mm.meta.maxSeqLen; // 64
     const H = this.mm.meta.hiddenSize; // 384
@@ -544,31 +693,31 @@ export class WebGpuCambiumEngine {
     this.offAttn = alloc(maxT * H);
     this.offFfn = alloc(maxT * FFN);
 
-    // Layout condIn as contiguous [emb(384), zCurr(26)] so mean_pool_l2 writes straight into condIn[0..384]
-    this.offCondIn = alloc(H + GENOME_DIM);
+    // Layout condIn as contiguous [emb(384), zCurr(G)] so mean_pool_l2 writes straight into condIn[0..384]
+    this.offCondIn = alloc(H + G);
     this.offZCurr = this.offCondIn + H;
-    this.offUncondIn = alloc(H + GENOME_DIM);
+    this.offUncondIn = alloc(H + G);
     this.offUncondZCurr = this.offUncondIn + H;
     this.offCond1 = alloc(condDim);
     this.offCond = alloc(condDim);
     this.offGateHid = alloc(condDim);
-    this.offGateLogits = alloc(GENOME_DIM);
+    this.offGateLogits = alloc(G);
 
-    // Layout flowIn as contiguous [x(26), time(32), cond(256)] (and mirror for CFG unconditional branch)
-    this.offFlowIn = alloc(GENOME_DIM + timeDim + condDim);
-    this.offTimeEmb = this.offFlowIn + GENOME_DIM;
+    // Layout flowIn as contiguous [x(G), time(32), cond(256)] (and mirror for CFG unconditional branch)
+    this.offFlowIn = alloc(G + timeDim + condDim);
+    this.offTimeEmb = this.offFlowIn + G;
     this.offFlowCond = this.offTimeEmb + timeDim;
 
-    this.offFlowInUncond = alloc(GENOME_DIM + timeDim + condDim);
-    this.offTimeEmbUncond = this.offFlowInUncond + GENOME_DIM;
+    this.offFlowInUncond = alloc(G + timeDim + condDim);
+    this.offTimeEmbUncond = this.offFlowInUncond + G;
     this.offFlowCondUncond = this.offTimeEmbUncond + timeDim;
 
     this.offFlowH = alloc(flowDim);
     this.offFlowTmp1 = alloc(flowDim);
     this.offFlowTmp2 = alloc(flowDim);
-    this.offVel = alloc(GENOME_DIM);
-    this.offVelUncond = alloc(GENOME_DIM);
-    this.offOutPacked = alloc(GENOME_DIM * 2); // [zMixed(26), gate(26)]
+    this.offVel = alloc(G);
+    this.offVelUncond = alloc(G);
+    this.offOutPacked = alloc(G * 2); // [zMixed(G), gate(G)]
 
     const align4 = (n: number) => (n + 3) & ~3;
 
@@ -597,7 +746,7 @@ export class WebGpuCambiumEngine {
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
     this.readbackBuf = device.createBuffer({
-      size: (GENOME_DIM * 2 + H) * 4,
+      size: (G * 2 + H) * 4,
       usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
     });
 
@@ -616,12 +765,14 @@ export class WebGpuCambiumEngine {
     const makePipe = (entryPoint: string) =>
       device.createComputePipeline({ layout, compute: { module: mod, entryPoint } });
 
-    this.pEmbedLn = makePipe('bert_embed_ln');
-    this.pLinearI8 = makePipe('linear_i8');
+    const isI4 = this.mm.meta.quant === 'i4_g32';
+    const isF16 = this.fm.meta.quant === 'f16_w';
+    this.pEmbedLn = makePipe(isI4 ? 'bert_embed_ln_i4' : 'bert_embed_ln');
+    this.pLinearI8 = makePipe(isI4 ? 'linear_i4' : 'linear_i8');
     this.pMha = makePipe('bert_mha_sdpa');
     this.pBertLn = makePipe('bert_layernorm');
     this.pMeanPoolL2 = makePipe('bert_mean_pool_l2');
-    this.pLinearF32 = makePipe('linear_f32');
+    this.pLinearF32 = makePipe(isF16 ? 'linear_f16' : 'linear_f32');
     this.pFlowLn = makePipe('flow_layernorm');
     this.pFlowMisc = makePipe('flow_misc');
 
@@ -737,15 +888,16 @@ export class WebGpuCambiumEngine {
     pushOp(this.pMeanPoolL2, 1, 1, [this.offX, this.offCondIn, T, H, 0, 0, 0, 0]);
 
     // --- 2. Flow Head Conditioning Encoder ---
-    pushOp(this.pLinearF32, ceil64(cond_dim), 1, [this.offCondIn, this.offCond1, H + GENOME_DIM, cond_dim, this.fw('cond_fc1.weight'), this.fw('cond_fc1.bias'), 0, 0]);
+    const G = this.genomeDim;
+    pushOp(this.pLinearF32, ceil64(cond_dim), 1, [this.offCondIn, this.offCond1, H + G, cond_dim, this.fw('cond_fc1.weight'), this.fw('cond_fc1.bias'), 0, 0]);
     pushOp(this.pFlowLn, 1, 1, [this.offCond1, this.offCond1, cond_dim, this.fw('cond_norm1.weight'), this.fw('cond_norm1.bias'), 1, 0, 0], [FLOW_EPS, 0, 0, 0]);
     pushOp(this.pLinearF32, ceil64(cond_dim), 1, [this.offCond1, this.offCond, cond_dim, cond_dim, this.fw('cond_fc2.weight'), this.fw('cond_fc2.bias'), 0, 0]);
     // Write final cond directly into offFlowCond (inside flowIn)!
     pushOp(this.pFlowLn, 1, 1, [this.offCond, this.offFlowCond, cond_dim, this.fw('cond_norm2.weight'), this.fw('cond_norm2.bias'), 1, 0, 0], [FLOW_EPS, 0, 0, 0]);
 
     if (useCfg) {
-      // Unconditional conditioning branch [zeros(384), zCurr(26)] -> offFlowCondUncond
-      pushOp(this.pLinearF32, ceil64(cond_dim), 1, [this.offUncondIn, this.offCond1, H + GENOME_DIM, cond_dim, this.fw('cond_fc1.weight'), this.fw('cond_fc1.bias'), 0, 0]);
+      // Unconditional conditioning branch [zeros(384), zCurr(G)] -> offFlowCondUncond
+      pushOp(this.pLinearF32, ceil64(cond_dim), 1, [this.offUncondIn, this.offCond1, H + G, cond_dim, this.fw('cond_fc1.weight'), this.fw('cond_fc1.bias'), 0, 0]);
       pushOp(this.pFlowLn, 1, 1, [this.offCond1, this.offCond1, cond_dim, this.fw('cond_norm1.weight'), this.fw('cond_norm1.bias'), 1, 0, 0], [FLOW_EPS, 0, 0, 0]);
       pushOp(this.pLinearF32, ceil64(cond_dim), 1, [this.offCond1, this.offCond, cond_dim, cond_dim, this.fw('cond_fc2.weight'), this.fw('cond_fc2.bias'), 0, 0]);
       pushOp(this.pFlowLn, 1, 1, [this.offCond, this.offFlowCondUncond, cond_dim, this.fw('cond_norm2.weight'), this.fw('cond_norm2.bias'), 1, 0, 0], [FLOW_EPS, 0, 0, 0]);
@@ -754,10 +906,10 @@ export class WebGpuCambiumEngine {
     // --- 3. Preservation Gate Head ---
     pushOp(this.pLinearF32, ceil64(cond_dim), 1, [this.offFlowCond, this.offGateHid, cond_dim, cond_dim, this.fw('gate_fc1.weight'), this.fw('gate_fc1.bias'), 0, 0]);
     pushOp(this.pFlowLn, 1, 1, [this.offGateHid, this.offGateHid, cond_dim, this.fw('gate_norm.weight'), this.fw('gate_norm.bias'), 1, 0, 0], [FLOW_EPS, 0, 0, 0]);
-    pushOp(this.pLinearF32, ceil64(GENOME_DIM), 1, [this.offGateHid, this.offGateLogits, cond_dim, GENOME_DIM, this.fw('gate_out.weight'), this.fw('gate_out.bias'), 0, 0]);
+    pushOp(this.pLinearF32, ceil64(G), 1, [this.offGateHid, this.offGateLogits, cond_dim, G, this.fw('gate_out.weight'), this.fw('gate_out.bias'), 0, 0]);
 
     // --- 4. Conditional Flow Matching ODE (Euler steps + optional CFG) ---
-    const flowInDim = GENOME_DIM + time_dim + cond_dim;
+    const flowInDim = G + time_dim + cond_dim;
     const dt = 1.0 / steps;
     const emitVelocityPass = (inOff: number, outVelOff: number) => {
       pushOp(this.pLinearF32, ceil64(flow_dim), 1, [inOff, this.offFlowH, flowInDim, flow_dim, this.fw('flow_in.weight'), this.fw('flow_in.bias'), 1, 0]);
@@ -767,7 +919,7 @@ export class WebGpuCambiumEngine {
         pushOp(this.pLinearF32, ceil64(flow_dim), 1, [this.offFlowTmp2, this.offFlowH, flow_dim, flow_dim, this.fw(`blocks.${b}.fc2.weight`), this.fw(`blocks.${b}.fc2.bias`), 2, 0]);
       }
       pushOp(this.pFlowLn, 1, 1, [this.offFlowH, this.offFlowH, flow_dim, this.fw('flow_norm.weight'), this.fw('flow_norm.bias'), 0, 0, 0], [FLOW_EPS, 0, 0, 0]);
-      pushOp(this.pLinearF32, ceil64(GENOME_DIM), 1, [this.offFlowH, outVelOff, flow_dim, GENOME_DIM, this.fw('flow_out.weight'), this.fw('flow_out.bias'), 0, 0]);
+      pushOp(this.pLinearF32, ceil64(G), 1, [this.offFlowH, outVelOff, flow_dim, G, this.fw('flow_out.weight'), this.fw('flow_out.bias'), 0, 0]);
     };
 
     for (let step = 0; step < steps; step++) {
@@ -776,18 +928,18 @@ export class WebGpuCambiumEngine {
       if (useCfg) {
         pushOp(this.pFlowMisc, 1, 1, [0, this.offTimeEmbUncond, time_dim, 0, 0, 0, 0, 0], [step * dt, 0, 0, 0]);
         emitVelocityPass(this.offFlowInUncond, this.offVelUncond);
-        pushOp(this.pFlowMisc, 1, 1, [3, this.offFlowIn, this.offFlowInUncond, this.offVel, this.offVelUncond, GENOME_DIM, 0, 0], [dt, guidanceScale, 0, 0]);
+        pushOp(this.pFlowMisc, 1, 1, [3, this.offFlowIn, this.offFlowInUncond, this.offVel, this.offVelUncond, G, 0, 0], [dt, guidanceScale, 0, 0]);
       } else {
-        pushOp(this.pFlowMisc, 1, 1, [1, this.offFlowIn, this.offVel, GENOME_DIM, 0, 0, 0, 0], [dt, 0, 0, 0]);
+        pushOp(this.pFlowMisc, 1, 1, [1, this.offFlowIn, this.offVel, G, 0, 0, 0, 0], [dt, 0, 0, 0]);
       }
     }
 
-    // --- 5. Final Gated Mix into offOutPacked [zMixed(26), gate(26)] ---
+    // --- 5. Final Gated Mix into offOutPacked [zMixed(G), gate(G)] ---
     pushOp(
       this.pFlowMisc,
       1,
       1,
-      [2, this.offGateLogits, this.offZCurr, this.offFlowIn, this.offOutPacked + GENOME_DIM, this.offOutPacked, GENOME_DIM, 0],
+      [2, this.offGateLogits, this.offZCurr, this.offFlowIn, this.offOutPacked + G, this.offOutPacked, G, 0],
       [gateSharpness, 0, 0, 0]
     );
 
@@ -806,17 +958,17 @@ export class WebGpuCambiumEngine {
       pass.dispatchWorkgroups(op.gx, op.gy, 1);
     }
     pass.end();
-    enc.copyBufferToBuffer(this.arenaBuf, this.offOutPacked * 4, this.readbackBuf, 0, GENOME_DIM * 2 * 4);
-    enc.copyBufferToBuffer(this.arenaBuf, this.offCondIn * 4, this.readbackBuf, GENOME_DIM * 2 * 4, H * 4);
+    enc.copyBufferToBuffer(this.arenaBuf, this.offOutPacked * 4, this.readbackBuf, 0, G * 2 * 4);
+    enc.copyBufferToBuffer(this.arenaBuf, this.offCondIn * 4, this.readbackBuf, G * 2 * 4, H * 4);
     this.device.queue.submit([enc.finish()]);
 
     await this.readbackBuf.mapAsync(GPUMapMode.READ);
     const mapped = new Float32Array(this.readbackBuf.getMappedRange().slice(0));
     this.readbackBuf.unmap();
 
-    const zMixed = mapped.subarray(0, GENOME_DIM);
-    const gate = new Float32Array(mapped.subarray(GENOME_DIM, GENOME_DIM * 2));
-    const embedding = new Float32Array(mapped.subarray(GENOME_DIM * 2, GENOME_DIM * 2 + H));
+    const zMixed = mapped.subarray(0, G);
+    const gate = new Float32Array(mapped.subarray(G, G * 2));
+    const embedding = new Float32Array(mapped.subarray(G * 2, G * 2 + H));
     return { zOut: projectGenomeVector(zMixed), gate, embedding };
   }
 }

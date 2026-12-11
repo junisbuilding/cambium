@@ -1,11 +1,13 @@
-import { GENOME_DIM } from '../engine/genome';
+import { SIGNED_GENOME_INDICES } from '../engine/genome';
 import {
   BinaryPackManifest,
   FlowHeadMeta,
   LoadedModelAssets,
   MiniLmMeta,
+  sliceF16AsF32,
   sliceF32,
   sliceI8,
+  sliceU8,
 } from './weights';
 
 function erfApprox(x: number): number {
@@ -83,6 +85,44 @@ function linearI8(
   }
 }
 
+function linearI4G32(
+  input: Float32Array,
+  seqLen: number,
+  inDim: number,
+  outDim: number,
+  wqPacked: Uint8Array,
+  scaleF32: Float32Array,
+  bias: Float32Array,
+  out: Float32Array
+): void {
+  const nGroups = inDim >>> 5;
+  const rowBytes = inDim >>> 1;
+  for (let t = 0; t < seqLen; t++) {
+    const inOff = t * inDim;
+    const outOff = t * outDim;
+    for (let o = 0; o < outDim; o++) {
+      const wRowOff = o * rowBytes;
+      const sRowOff = o * nGroups;
+      let acc = bias[o];
+      for (let g = 0; g < nGroups; g++) {
+        const s = scaleF32[sRowOff + g];
+        const bOff = wRowOff + (g << 4);
+        const kBase = inOff + (g << 5);
+        let dot32 = 0;
+        for (let b = 0; b < 16; b++) {
+          const byte = wqPacked[bOff + b];
+          const q0 = (byte & 0x0f) - 8;
+          const q1 = (byte >>> 4) - 8;
+          const k = kBase + (b << 1);
+          dot32 += input[k] * q0 + input[k + 1] * q1;
+        }
+        acc += dot32 * s;
+      }
+      out[outOff + o] = acc;
+    }
+  }
+}
+
 function linearF32Vec(
   input: Float32Array,
   inDim: number,
@@ -102,10 +142,10 @@ function linearF32Vec(
 }
 
 export function projectGenomeVector(z: Float32Array): Float32Array {
-  const out = new Float32Array(GENOME_DIM);
-  for (let i = 0; i < GENOME_DIM; i++) {
-    const isSigned = i === 2 || i === 3 || i === 5 || i === 6 || i === 9;
-    const lo = isSigned ? -1.0 : 0.0;
+  const dim = z.length;
+  const out = new Float32Array(dim);
+  for (let i = 0; i < dim; i++) {
+    const lo = SIGNED_GENOME_INDICES.has(i) ? -1.0 : 0.0;
     out[i] = Math.min(1.0, Math.max(lo, z[i]));
   }
 
@@ -148,6 +188,8 @@ export class CpuCambiumEngine {
   private mb: ArrayBuffer;
   private fm: BinaryPackManifest<FlowHeadMeta>;
   private fb: ArrayBuffer;
+  private miniF16Cache = new Map<string, Float32Array>();
+  private flowF32Cache = new Map<string, Float32Array>();
 
   constructor(assets: LoadedModelAssets) {
     this.mm = assets.minilmManifest;
@@ -156,29 +198,107 @@ export class CpuCambiumEngine {
     this.fb = assets.flowBuffer;
   }
 
+  private getMiniScale(name: string): Float32Array {
+    let cached = this.miniF16Cache.get(name);
+    if (!cached) {
+      cached = sliceF16AsF32(this.mb, this.mm, name);
+      this.miniF16Cache.set(name, cached);
+    }
+    return cached;
+  }
+
+  private getFlowWeight(name: string): Float32Array {
+    let cached = this.flowF32Cache.get(name);
+    if (!cached) {
+      cached = sliceF16AsF32(this.fb, this.fm, name);
+      this.flowF32Cache.set(name, cached);
+    }
+    return cached;
+  }
+
+  private runMiniLinear(
+    input: Float32Array,
+    T: number,
+    inDim: number,
+    outDim: number,
+    prefix: string,
+    out: Float32Array
+  ): void {
+    if (this.mm.meta.quant === 'i4_g32') {
+      linearI4G32(
+        input,
+        T,
+        inDim,
+        outDim,
+        sliceU8(this.mb, this.mm, `${prefix}.w.q`),
+        this.getMiniScale(`${prefix}.w.scale`),
+        sliceF32(this.mb, this.mm, `${prefix}.b`),
+        out
+      );
+    } else {
+      linearI8(
+        input,
+        T,
+        inDim,
+        outDim,
+        sliceI8(this.mb, this.mm, `${prefix}.w.q`),
+        sliceF32(this.mb, this.mm, `${prefix}.w.scale`),
+        sliceF32(this.mb, this.mm, `${prefix}.b`),
+        out
+      );
+    }
+  }
+
   public encodeTokenIds(tokenIds: number[]): Float32Array {
     const { hiddenSize: H, numHeads: NH, intermediateSize: FFN, numLayers: NL, layerNormEps: EPS } =
       this.mm.meta;
+    const isI4 = this.mm.meta.quant === 'i4_g32';
     const headDim = H / NH;
     const T = Math.min(tokenIds.length, this.mm.meta.maxSeqLen);
 
-    const wordQ = sliceI8(this.mb, this.mm, 'emb.word.q');
-    const wordScale = sliceF32(this.mb, this.mm, 'emb.word.scale');
     const posEmb = sliceF32(this.mb, this.mm, 'emb.pos');
     const type0 = sliceF32(this.mb, this.mm, 'emb.type0');
     const embLnW = sliceF32(this.mb, this.mm, 'emb.ln.w');
     const embLnB = sliceF32(this.mb, this.mm, 'emb.ln.b');
 
     const x = new Float32Array(T * H);
-    for (let t = 0; t < T; t++) {
-      const id = tokenIds[t];
-      const wOff = id * H;
-      const sc = wordScale[id];
-      const pOff = t * H;
-      for (let d = 0; d < H; d++) {
-        x[pOff + d] = wordQ[wOff + d] * sc + posEmb[pOff + d] + type0[d];
+    if (isI4) {
+      const wordPacked = sliceU8(this.mb, this.mm, 'emb.word.q');
+      const wordScale = this.getMiniScale('emb.word.scale');
+      const nGroups = H >>> 5;
+      const rowBytes = H >>> 1;
+      for (let t = 0; t < T; t++) {
+        const id = tokenIds[t];
+        const wOff = id * rowBytes;
+        const sOff = id * nGroups;
+        const pOff = t * H;
+        for (let g = 0; g < nGroups; g++) {
+          const sc = wordScale[sOff + g];
+          const bOff = wOff + (g << 4);
+          const dBase = g << 5;
+          for (let b = 0; b < 16; b++) {
+            const byte = wordPacked[bOff + b];
+            const d0 = dBase + (b << 1);
+            const d1 = d0 + 1;
+            x[pOff + d0] = ((byte & 0x0f) - 8) * sc + posEmb[pOff + d0] + type0[d0];
+            x[pOff + d1] = ((byte >>> 4) - 8) * sc + posEmb[pOff + d1] + type0[d1];
+          }
+        }
+        layerNormInPlace(x, pOff, H, embLnW, embLnB, EPS);
       }
-      layerNormInPlace(x, pOff, H, embLnW, embLnB, EPS);
+    } else {
+      const wordQ = sliceI8(this.mb, this.mm, 'emb.word.q');
+      const wordScale = sliceF32(this.mb, this.mm, 'emb.word.scale');
+      for (let t = 0; t < T; t++) {
+        const id = tokenIds[t];
+        const wOff = id * H;
+        const sc = wordScale[id];
+        const pOff = t * H;
+        for (let d = 0; d < H; d++) {
+          x[pOff + d] = wordQ[wOff + d] * sc + posEmb[pOff + d] + type0[d];
+        }
+        layerNormInPlace(x, pOff, H, embLnW, embLnB, EPS);
+      }
     }
 
     const q = new Float32Array(T * H);
@@ -192,9 +312,9 @@ export class CpuCambiumEngine {
 
     for (let layer = 0; layer < NL; layer++) {
       const p = `l${layer}`;
-      linearI8(x, T, H, H, sliceI8(this.mb, this.mm, `${p}.q.w.q`), sliceF32(this.mb, this.mm, `${p}.q.w.scale`), sliceF32(this.mb, this.mm, `${p}.q.b`), q);
-      linearI8(x, T, H, H, sliceI8(this.mb, this.mm, `${p}.k.w.q`), sliceF32(this.mb, this.mm, `${p}.k.w.scale`), sliceF32(this.mb, this.mm, `${p}.k.b`), k);
-      linearI8(x, T, H, H, sliceI8(this.mb, this.mm, `${p}.v.w.q`), sliceF32(this.mb, this.mm, `${p}.v.w.scale`), sliceF32(this.mb, this.mm, `${p}.v.b`), v);
+      this.runMiniLinear(x, T, H, H, `${p}.q`, q);
+      this.runMiniLinear(x, T, H, H, `${p}.k`, k);
+      this.runMiniLinear(x, T, H, H, `${p}.v`, v);
 
       // Multi-head scaled dot-product attention
       for (let h = 0; h < NH; h++) {
@@ -227,7 +347,7 @@ export class CpuCambiumEngine {
         }
       }
 
-      linearI8(attnOut, T, H, H, sliceI8(this.mb, this.mm, `${p}.o.w.q`), sliceF32(this.mb, this.mm, `${p}.o.w.scale`), sliceF32(this.mb, this.mm, `${p}.o.b`), proj);
+      this.runMiniLinear(attnOut, T, H, H, `${p}.o`, proj);
       const ln1W = sliceF32(this.mb, this.mm, `${p}.ln1.w`);
       const ln1B = sliceF32(this.mb, this.mm, `${p}.ln1.b`);
       for (let t = 0; t < T; t++) {
@@ -237,10 +357,10 @@ export class CpuCambiumEngine {
       }
 
       // FFN: Linear(H -> FFN) -> GELU -> Linear(FFN -> H) + Residual -> LayerNorm
-      linearI8(x, T, H, FFN, sliceI8(this.mb, this.mm, `${p}.ff1.w.q`), sliceF32(this.mb, this.mm, `${p}.ff1.w.scale`), sliceF32(this.mb, this.mm, `${p}.ff1.b`), ffnMid);
+      this.runMiniLinear(x, T, H, FFN, `${p}.ff1`, ffnMid);
       for (let i = 0; i < T * FFN; i++) ffnMid[i] = geluExact(ffnMid[i]);
 
-      linearI8(ffnMid, T, FFN, H, sliceI8(this.mb, this.mm, `${p}.ff2.w.q`), sliceF32(this.mb, this.mm, `${p}.ff2.w.scale`), sliceF32(this.mb, this.mm, `${p}.ff2.b`), proj);
+      this.runMiniLinear(ffnMid, T, FFN, H, `${p}.ff2`, proj);
       const ln2W = sliceF32(this.mb, this.mm, `${p}.ln2.w`);
       const ln2B = sliceF32(this.mb, this.mm, `${p}.ln2.b`);
       for (let t = 0; t < T; t++) {
@@ -284,12 +404,12 @@ export class CpuCambiumEngine {
       condIn.set(zCurr, emb_dim);
 
       const cond1 = new Float32Array(cond_dim);
-      linearF32Vec(condIn, emb_dim + genome_dim, cond_dim, sliceF32(this.fb, this.fm, 'cond_fc1.weight'), sliceF32(this.fb, this.fm, 'cond_fc1.bias'), cond1);
+      linearF32Vec(condIn, emb_dim + genome_dim, cond_dim, this.getFlowWeight('cond_fc1.weight'), sliceF32(this.fb, this.fm, 'cond_fc1.bias'), cond1);
       layerNormInPlace(cond1, 0, cond_dim, sliceF32(this.fb, this.fm, 'cond_norm1.weight'), sliceF32(this.fb, this.fm, 'cond_norm1.bias'), LN_EPS);
       for (let i = 0; i < cond_dim; i++) cond1[i] = silu(cond1[i]);
 
       const out = new Float32Array(cond_dim);
-      linearF32Vec(cond1, cond_dim, cond_dim, sliceF32(this.fb, this.fm, 'cond_fc2.weight'), sliceF32(this.fb, this.fm, 'cond_fc2.bias'), out);
+      linearF32Vec(cond1, cond_dim, cond_dim, this.getFlowWeight('cond_fc2.weight'), sliceF32(this.fb, this.fm, 'cond_fc2.bias'), out);
       layerNormInPlace(out, 0, cond_dim, sliceF32(this.fb, this.fm, 'cond_norm2.weight'), sliceF32(this.fb, this.fm, 'cond_norm2.bias'), LN_EPS);
       for (let i = 0; i < cond_dim; i++) out[i] = silu(out[i]);
       return out;
@@ -301,12 +421,12 @@ export class CpuCambiumEngine {
 
     // 2. Preservation gate head (always conditioned on real prompt)
     const gHid = new Float32Array(cond_dim);
-    linearF32Vec(cond, cond_dim, cond_dim, sliceF32(this.fb, this.fm, 'gate_fc1.weight'), sliceF32(this.fb, this.fm, 'gate_fc1.bias'), gHid);
+    linearF32Vec(cond, cond_dim, cond_dim, this.getFlowWeight('gate_fc1.weight'), sliceF32(this.fb, this.fm, 'gate_fc1.bias'), gHid);
     layerNormInPlace(gHid, 0, cond_dim, sliceF32(this.fb, this.fm, 'gate_norm.weight'), sliceF32(this.fb, this.fm, 'gate_norm.bias'), LN_EPS);
     for (let i = 0; i < cond_dim; i++) gHid[i] = silu(gHid[i]);
 
     const gLogits = new Float32Array(genome_dim);
-    linearF32Vec(gHid, cond_dim, genome_dim, sliceF32(this.fb, this.fm, 'gate_out.weight'), sliceF32(this.fb, this.fm, 'gate_out.bias'), gLogits);
+    linearF32Vec(gHid, cond_dim, genome_dim, this.getFlowWeight('gate_out.weight'), sliceF32(this.fb, this.fm, 'gate_out.bias'), gLogits);
 
     const gate = new Float32Array(genome_dim);
     for (let i = 0; i < genome_dim; i++) {
@@ -330,20 +450,20 @@ export class CpuCambiumEngine {
       flowInVec.set(timeEmb, genome_dim);
       flowInVec.set(condVec, genome_dim + time_dim);
 
-      linearF32Vec(flowInVec, flowInVec.length, flow_dim, sliceF32(this.fb, this.fm, 'flow_in.weight'), sliceF32(this.fb, this.fm, 'flow_in.bias'), h);
+      linearF32Vec(flowInVec, flowInVec.length, flow_dim, this.getFlowWeight('flow_in.weight'), sliceF32(this.fb, this.fm, 'flow_in.bias'), h);
       for (let i = 0; i < flow_dim; i++) h[i] = silu(h[i]);
 
       for (let b = 0; b < num_blocks; b++) {
         tmp.set(h);
         layerNormInPlace(tmp, 0, flow_dim, sliceF32(this.fb, this.fm, `blocks.${b}.norm.weight`), sliceF32(this.fb, this.fm, `blocks.${b}.norm.bias`), LN_EPS);
-        linearF32Vec(tmp, flow_dim, flow_dim, sliceF32(this.fb, this.fm, `blocks.${b}.fc1.weight`), sliceF32(this.fb, this.fm, `blocks.${b}.fc1.bias`), tmp2);
+        linearF32Vec(tmp, flow_dim, flow_dim, this.getFlowWeight(`blocks.${b}.fc1.weight`), sliceF32(this.fb, this.fm, `blocks.${b}.fc1.bias`), tmp2);
         for (let i = 0; i < flow_dim; i++) tmp2[i] = silu(tmp2[i]);
-        linearF32Vec(tmp2, flow_dim, flow_dim, sliceF32(this.fb, this.fm, `blocks.${b}.fc2.weight`), sliceF32(this.fb, this.fm, `blocks.${b}.fc2.bias`), tmp);
+        linearF32Vec(tmp2, flow_dim, flow_dim, this.getFlowWeight(`blocks.${b}.fc2.weight`), sliceF32(this.fb, this.fm, `blocks.${b}.fc2.bias`), tmp);
         for (let i = 0; i < flow_dim; i++) h[i] += tmp[i];
       }
 
       layerNormInPlace(h, 0, flow_dim, sliceF32(this.fb, this.fm, 'flow_norm.weight'), sliceF32(this.fb, this.fm, 'flow_norm.bias'), LN_EPS);
-      linearF32Vec(h, flow_dim, genome_dim, sliceF32(this.fb, this.fm, 'flow_out.weight'), sliceF32(this.fb, this.fm, 'flow_out.bias'), outVel);
+      linearF32Vec(h, flow_dim, genome_dim, this.getFlowWeight('flow_out.weight'), sliceF32(this.fb, this.fm, 'flow_out.bias'), outVel);
     };
 
     const dt = 1.0 / steps;

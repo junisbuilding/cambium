@@ -1,5 +1,5 @@
 export interface TensorSpec {
-  dtype: 'f32' | 'i8';
+  dtype: 'f32' | 'f16' | 'i8' | 'i4';
   shape: number[];
   byteOffset: number;
   byteLength: number;
@@ -13,6 +13,9 @@ export interface BinaryPackManifest<TMeta = Record<string, unknown>> {
 
 export interface MiniLmMeta {
   model: string;
+  binFile?: string;
+  quant?: 'i4_g32' | 'i8_row';
+  groupSize?: number;
   vocabSize: number;
   hiddenSize: number;
   numHeads: number;
@@ -21,10 +24,13 @@ export interface MiniLmMeta {
   maxSeqLen: number;
   layerNormEps: number;
   int8CosineParity: number;
+  quantCosineParity?: number;
   contentHash?: string;
 }
 
 export interface FlowHeadMeta {
+  binFile?: string;
+  quant?: 'f16_w' | 'f32';
   emb_dim: number;
   genome_dim: number;
   cond_dim: number;
@@ -151,13 +157,15 @@ export async function loadModelAssets(
 
   const miniHash = minilmManifest.meta.contentHash ?? '0';
   const flowHash = flowManifest.meta.contentHash ?? '0';
+  const miniBin = minilmManifest.meta.binFile ?? 'minilm_int8.bin';
+  const flowBin = flowManifest.meta.binFile ?? 'cambium_flow_f32.bin';
 
   const [minilmBuffer, flowBuffer] = await Promise.all([
-    fetchWithCacheAndProgress(`${baseUrl}/minilm_int8.bin?h=${miniHash}`, (n) => {
+    fetchWithCacheAndProgress(`${baseUrl}/${miniBin}?h=${miniHash}`, (n) => {
       loadedMini = n;
       report();
     }),
-    fetchWithCacheAndProgress(`${baseUrl}/cambium_flow_f32.bin?h=${flowHash}`, (n) => {
+    fetchWithCacheAndProgress(`${baseUrl}/${flowBin}?h=${flowHash}`, (n) => {
       loadedFlow = n;
       report();
     }),
@@ -166,14 +174,47 @@ export async function loadModelAssets(
   return { vocab, minilmManifest, minilmBuffer, flowManifest, flowBuffer };
 }
 
+export function f16ToF32(h: number): number {
+  const s = (h & 0x8000) >> 15;
+  const e = (h & 0x7c00) >> 10;
+  const f = h & 0x03ff;
+  if (e === 0) {
+    return (s ? -1 : 1) * Math.pow(2, -14) * (f / 1024);
+  }
+  if (e === 0x1f) {
+    return f ? NaN : s ? -Infinity : Infinity;
+  }
+  return (s ? -1 : 1) * Math.pow(2, e - 15) * (1 + f / 1024);
+}
+
 export function sliceF32(buffer: ArrayBuffer, manifest: BinaryPackManifest<unknown>, name: string): Float32Array {
   const spec = manifest.tensors[name];
   if (!spec) throw new Error(`Missing tensor ${name}`);
   return new Float32Array(buffer, spec.byteOffset, spec.byteLength / 4);
 }
 
+export function sliceF16AsF32(buffer: ArrayBuffer, manifest: BinaryPackManifest<unknown>, name: string): Float32Array {
+  const spec = manifest.tensors[name];
+  if (!spec) throw new Error(`Missing tensor ${name}`);
+  if (spec.dtype === 'f32') {
+    return new Float32Array(buffer, spec.byteOffset, spec.byteLength / 4);
+  }
+  const u16 = new Uint16Array(buffer, spec.byteOffset, spec.byteLength / 2);
+  const out = new Float32Array(u16.length);
+  for (let i = 0; i < u16.length; i++) {
+    out[i] = f16ToF32(u16[i]);
+  }
+  return out;
+}
+
 export function sliceI8(buffer: ArrayBuffer, manifest: BinaryPackManifest<unknown>, name: string): Int8Array {
   const spec = manifest.tensors[name];
   if (!spec) throw new Error(`Missing tensor ${name}`);
   return new Int8Array(buffer, spec.byteOffset, spec.byteLength);
+}
+
+export function sliceU8(buffer: ArrayBuffer, manifest: BinaryPackManifest<unknown>, name: string): Uint8Array {
+  const spec = manifest.tensors[name];
+  if (!spec) throw new Error(`Missing tensor ${name}`);
+  return new Uint8Array(buffer, spec.byteOffset, spec.byteLength);
 }

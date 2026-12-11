@@ -9,11 +9,14 @@ interface ParityFixture {
   prompt: string;
   input_ids: number[];
   embedding_f32: number[];
+  embedding_quant?: number[];
   z_curr: number[];
   noise: number[];
   guidance_scale?: number;
   expected_gate: number[];
   expected_z_out: number[];
+  expected_gate_e2e?: number[];
+  expected_z_out_e2e?: number[];
 }
 
 const MODELS_DIR = resolve(__dirname, '../../../public/models');
@@ -43,8 +46,12 @@ describe('Cambium Custom ML Engine vs PyTorch Golden Parity', () => {
   const flowManifest = JSON.parse(
     readFileSync(resolve(MODELS_DIR, 'cambium_flow_manifest.json'), 'utf-8')
   ) as BinaryPackManifest<FlowHeadMeta>;
-  const minilmBuffer = readArrayBuffer(resolve(MODELS_DIR, 'minilm_int8.bin'));
-  const flowBuffer = readArrayBuffer(resolve(MODELS_DIR, 'cambium_flow_f32.bin'));
+  const minilmBuffer = readArrayBuffer(
+    resolve(MODELS_DIR, minilmManifest.meta.binFile ?? 'minilm_int8.bin')
+  );
+  const flowBuffer = readArrayBuffer(
+    resolve(MODELS_DIR, flowManifest.meta.binFile ?? 'cambium_flow_f32.bin')
+  );
   const fixtures = JSON.parse(
     readFileSync(resolve(MODELS_DIR, 'parity_fixtures.json'), 'utf-8')
   ) as ParityFixture[];
@@ -64,11 +71,16 @@ describe('Cambium Custom ML Engine vs PyTorch Golden Parity', () => {
     }
   });
 
-  it('matches PyTorch fp32 all-MiniLM-L6-v2 embeddings at >0.999 cosine similarity', () => {
+  it('matches PyTorch all-MiniLM-L6-v2 embeddings (exact quantized parity >0.9999 & fp32 >0.93)', () => {
+    const minF32Cos = minilmManifest.meta.quant === 'i4_g32' ? 0.93 : 0.999;
     for (const fx of fixtures) {
       const emb = engine.encodeTokenIds(fx.input_ids);
-      const cos = cosineSim(emb, fx.embedding_f32);
-      expect(cos, `${fx.prompt} cos=${cos.toFixed(6)}`).toBeGreaterThan(0.999);
+      const cosF32 = cosineSim(emb, fx.embedding_f32);
+      expect(cosF32, `${fx.prompt} fp32 cos=${cosF32.toFixed(6)}`).toBeGreaterThan(minF32Cos);
+      if (fx.embedding_quant) {
+        const cosQ = cosineSim(emb, fx.embedding_quant);
+        expect(cosQ, `${fx.prompt} quant-exact cos=${cosQ.toFixed(6)}`).toBeGreaterThan(0.9999);
+      }
     }
   });
 
@@ -92,7 +104,7 @@ describe('Cambium Custom ML Engine vs PyTorch Golden Parity', () => {
     }
   });
 
-  it('matches PyTorch end-to-end (WordPiece -> int8 MiniLM -> 12-step Flow -> Genome)', () => {
+  it('matches PyTorch end-to-end (WordPiece -> quantized MiniLM -> 12-step Flow -> Genome)', () => {
     for (const fx of fixtures) {
       const ids = tokenizer.encode(fx.prompt);
       const emb = engine.encodeTokenIds(ids);
@@ -103,12 +115,14 @@ describe('Cambium Custom ML Engine vs PyTorch Golden Parity', () => {
         undefined,
         fx.guidance_scale
       );
+      const refOut = fx.expected_z_out_e2e ?? fx.expected_z_out;
+      const maxAllowedMae = fx.expected_z_out_e2e ? 1e-4 : 0.015;
       let meanDiff = 0;
       for (let i = 0; i < zOut.length; i++) {
-        meanDiff += Math.abs(zOut[i] - fx.expected_z_out[i]);
+        meanDiff += Math.abs(zOut[i] - refOut[i]);
       }
       meanDiff /= zOut.length;
-      expect(meanDiff, `${fx.prompt} end-to-end MAE`).toBeLessThan(0.015);
+      expect(meanDiff, `${fx.prompt} end-to-end MAE`).toBeLessThan(maxAllowedMae);
     }
   });
 });
