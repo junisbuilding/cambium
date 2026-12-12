@@ -185,7 +185,7 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  padding-bottom: 10.5rem;
+  padding-bottom: 13.5rem;
 }
 
 /* Quiet Editorial Masthead */
@@ -1938,4 +1938,551 @@ body {
   :root[data-layout='broadsheet'] .thesis:last-child {
     padding-left: calc(1.8rem * var(--density));
   }
+}
+
+/* =========================================================================
+   Non-Verbal Mood Sensing (Full-Window Overlay, Dock Button, Specimen Strip,
+   Interactive Lab Dropzone, Sample Plates & Live Perceptual Readout)
+   ========================================================================= */
+
+/* Full-Window Drag-and-Drop Overlay */
+.mood-drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  background: color-mix(in oklch, var(--bg) 82%, transparent);
+  backdrop-filter: blur(6px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+.mood-drop-overlay[data-active='true'] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.mood-drop-frame {
+  width: min(520px, 100%);
+  padding: 2.6rem 2rem;
+  border-radius: var(--radius);
+  border: 2px dashed var(--accent);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-float);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.mood-drop-kicker {
+  font-family: var(--font-mono);
+  font-variation-settings: var(--fvs-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.mood-drop-prompt {
+  margin: 0;
+  font-family: var(--font-display);
+  font-variation-settings: var(--fvs-display);
+  font-size: 1.45rem;
+  line-height: 1.2;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.mood-drop-note {
+  font-family: var(--font-mono);
+  font-variation-settings: var(--fvs-mono);
+  font-size: 0.7rem;
+  color: var(--ink-muted);
+}
+
+/* Prompt Dock Image Picker Button */
+.prompt-mood-btn {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  border: max(1px, var(--border-w)) solid var(--border);
+  background: var(--surface-2);
+  color: var(--ink-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 150ms ease, border-color 150ms ease, background 150ms ease, transform 140ms ease;
+}
+
+.prompt-mood-btn:hover {
+  color: var(--ink);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.prompt-mood-btn:active {
+  transform: scale(0.95);
+}
+
+/* Specimen Card Sensed-Image Strip (quietly visible only when active state came from an image) */
+.specimen-mood-strip {
+  display: none;
+  align-items: center;
+  gap: 0.78rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--radius-sm);
+  border: max(1px, var(--border-w)) solid color-mix(in oklch, var(--border) 85%, transparent);
+  background: var(--bg);
+}
+
+.specimen-mood-strip[data-active='true'] {
+  display: flex;
+}
+
+:root[data-card-material='placard'] .specimen-mood-strip[data-active='true'] {
+  margin: 0 calc(1.4rem * var(--density)) calc(0.85rem * var(--density));
+}
+
+.mood-strip-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in oklch, var(--ink) 18%, transparent);
+  object-fit: cover;
+  flex-shrink: 0;
+  display: block;
+}
+
+.mood-strip-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+}
+
+.mood-strip-title {
+  font-family: var(--font-mono);
+  font-variation-settings: var(--fvs-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mood-strip-meta {
+  font-family: var(--font-mono);
+  font-variation-settings: var(--fvs-mono);
+  font-size: 0.67rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mood-strip-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  flex-shrink: 0;
+}
+
+.mood-swatch-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in oklch, var(--ink) 28%, transparent);
+  display: inline-block;
+}
+
+/* Section 01: Non-Verbal Steering Lab above Theses */
+.mood-lab-section {
+  margin-top: 0;
+  margin-bottom: var(--section-gap);
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: calc(0.7rem * var(--density));
+  padding-left: var(--editorial-indent);
+}
+
+.manifesto-wrap[data-centered='true'] .mood-lab-section {
+  padding-left: 0;
+  text-align: center;
+}
+
+.manifesto-wrap[data-centered='true'] .mood-lab-section .thesis-meta {
+  justify-content: center;
+}
+
+:root[data-layout='broadsheet'] .mood-lab-section {
+  padding-top: 0;
+  padding-bottom: calc(1.8rem * var(--density));
+  border-bottom: max(1px, var(--border-w)) solid var(--accent-rule-color);
+  padding-left: 0;
+}
+
+:root[data-layout='split'] .mood-lab-section {
+  padding-left: 0;
+}
+
+@media (max-width: 640px) {
+  .mood-lab-section {
+    padding-left: 0;
+  }
+}
+
+.mood-lab-card {
+  margin-top: calc(0.45rem * var(--density));
+  padding: calc(1.15rem * var(--density)) calc(1.25rem * var(--density));
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  border: max(1px, var(--border-w)) solid var(--border);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: calc(0.95rem * var(--density));
+  text-align: left;
+}
+
+:root[data-card-material='flush'] .mood-lab-card {
+  background: transparent;
+  border-left: none;
+  border-right: none;
+  border-top: max(1px, var(--border-w)) solid var(--accent-rule-color);
+  border-bottom: max(1px, var(--border-w)) solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+:root[data-card-material='placard'] .mood-lab-card {
+  border: max(1.5px, var(--border-w)) solid var(--accent-rule-color);
+}
+
+/* Tactile Dropzone */
+.mood-dropzone {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.88rem 1rem;
+  border-radius: var(--radius-sm);
+  border: 1.5px dashed var(--border);
+  background: var(--bg);
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, transform 140ms ease;
+}
+
+.mood-dropzone:hover,
+.mood-dropzone[data-plate-drag='true'] {
+  border-color: var(--accent);
+}
+
+.mood-dropzone[data-dragover='true'] {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.mood-dropzone[data-sensing='true'] {
+  opacity: 0.75;
+}
+
+.mood-dropzone-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in oklch, var(--border) 80%, transparent);
+  background: var(--surface-1);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mood-dropzone-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.mood-dropzone-title {
+  font-family: var(--font-body);
+  font-variation-settings: var(--fvs-body);
+  font-size: 0.86rem;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.mood-dropzone-sub {
+  font-family: var(--font-mono);
+  font-variation-settings: var(--fvs-mono);
+  font-size: 0.66rem;
+  color: var(--ink-muted);
+}
+
+.mood-dropzone-cta {
+  padding: 0.34rem 0.68rem;
+  border-radius: var(--radius-sm);
+  border: max(1px, var(--border-w)) solid var(--border);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-variation-settings: var(--fvs-mono);
+  font-size: 0.68rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mood-dropzone:hover .mood-dropzone-cta {
+  border-color: var(--accent);
+}
+
+@media (max-width: 560px) {
+  .mood-dropzone {
+    flex-wrap: wrap;
+  }
+  .mood-dropzone-cta {
+    margin-left: auto;
+  }
+}
+
+/* 4 Offline Procedural Sample Plates */
+.mood-plates-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+@media (max-width: 680px) {
+  .mood-plates-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.mood-plate {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.46rem;
+  border-radius: var(--radius-sm);
+  border: max(1px, var(--border-w)) solid var(--border);
+  background: var(--bg);
+  color: var(--ink);
+  text-align: left;
+  cursor: grab;
+  transition: border-color 150ms ease, transform 140ms ease, background 150ms ease;
+}
+
+.mood-plate:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.mood-plate:active {
+  cursor: grabbing;
+  transform: translateY(0) scale(0.985);
+}
+
+.mood-plate[data-dragging='true'] {
+  opacity: 0.55;
+}
+
+.mood-plate[data-active='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: var(--accent-soft);
+}
+
+.mood-plate-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: calc(var(--radius-sm) * 0.7);
+  overflow: hidden;
+  border: 1px solid color-mix(in oklch, var(--ink) 14%, transparent);
+  background: var(--surface-2);
+}
+
+.mood-plate-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mood-plate-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0 0.1rem;
+}
+
+.mood-plate-name {
+  font-family: var(--font-mono);
+  font-variation-settings: var(--fvs-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.mood-plate-cap {
+  font-family: var(--font-mono);
+  font-variation-settings: var(--fvs-mono);
+  font-size: 0.61rem;
+  color: var(--ink-muted);
+}
+
+/* Live Perceptual Signal Readout */
+.mood-readout {
+  padding-top: 0.78rem;
+  border-top: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 0.68rem;
+}
+
+.mood-readout-standby {
+  font-family: var(--font-mono);
+  font-variation-settings: var(--fvs-mono);
+  font-size: 0.68rem;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.mood-readout-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 0.8rem;
+  font-family: var(--font-mono);
+  font-variation-settings: var(--fvs-mono);
+}
+
+.mood-readout-title {
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.mood-readout-latency {
+  font-size: 0.66rem;
+  color: var(--accent-dominant-text);
+}
+
+.mood-readout-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.45fr);
+  gap: 0.9rem 1.25rem;
+  align-items: center;
+}
+
+@media (max-width: 620px) {
+  .mood-readout-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mood-readout-swatches {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.mood-ro-swatch {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+}
+
+.mood-ro-chip {
+  display: block;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in oklch, var(--ink) 20%, transparent);
+}
+
+.mood-ro-lbl {
+  font-family: var(--font-mono);
+  font-variation-settings: var(--fvs-mono);
+  font-size: 0.62rem;
+  color: var(--ink);
+}
+
+.mood-ro-hex {
+  font-family: var(--font-mono);
+  font-variation-settings: var(--fvs-mono);
+  font-size: 0.59rem;
+  color: var(--ink-muted);
+}
+
+.mood-readout-bars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.48rem 0.85rem;
+}
+
+.mood-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.mood-bar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.35rem;
+  font-family: var(--font-mono);
+  font-variation-settings: var(--fvs-mono);
+  font-size: 0.63rem;
+  color: var(--ink);
+}
+
+.mood-bar-val {
+  color: var(--ink-muted);
+  font-size: 0.61rem;
+}
+
+.mood-bar-track {
+  position: relative;
+  height: 5px;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--border) 55%, transparent);
+  overflow: hidden;
+}
+
+.mood-bar-track--bipolar::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--ink-muted);
+  opacity: 0.5;
+}
+
+.mood-bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: var(--accent);
 }

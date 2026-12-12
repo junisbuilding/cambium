@@ -46,6 +46,42 @@ function linearToGamma(c: number): number {
   return v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
 }
 
+function gammaToLinear(c: number): number {
+  const v = clamp(c, 0, 1);
+  return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+}
+
+/**
+ * Exact sRGB (0..255 per channel) -> OKLCH conversion using Björn Ottosson's
+ * canonical forward matrices (inverse of oklchToLinearSrgb + gamma decode).
+ */
+export function srgbToOklch(r: number, g: number, b: number): OklchColor {
+  const lr = gammaToLinear(r / 255);
+  const lg = gammaToLinear(g / 255);
+  const lb = gammaToLinear(b / 255);
+
+  const l = 0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb;
+  const m = 0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb;
+  const s = 0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb;
+
+  const l_ = Math.cbrt(l);
+  const m_ = Math.cbrt(m);
+  const s_ = Math.cbrt(s);
+
+  const L = 0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_;
+  const a = 1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_;
+  const b_ = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_;
+
+  const C = Math.hypot(a, b_);
+  const H = C < 1e-6 ? 0 : (((Math.atan2(b_, a) * 180) / Math.PI) + 360) % 360;
+
+  return {
+    l: clamp(L, 0, 1),
+    c: Math.max(0, C),
+    h: H,
+  };
+}
+
 /** Map any OKLCH color into the sRGB gamut by preserving L & H and binary-searching max valid chroma. */
 export function gamutMapOklch(color: OklchColor): OklchColor {
   const l = clamp(color.l, 0, 1);

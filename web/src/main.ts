@@ -21,6 +21,7 @@ import {
   LensTelemetry,
   resolveEffectiveLensMode,
 } from './ui/lensFigure';
+import { MoodDropController, SensedMoodPayload } from './ui/moodDrop';
 import { ShiftVizController } from './ui/shiftViz';
 import { StretchtextController } from './ui/stretchtext';
 
@@ -30,6 +31,7 @@ interface GrowthRing {
   genome: CambiumGenome;
   bgHex: string;
   accentHex: string;
+  moodPayload?: SensedMoodPayload | null;
 }
 
 const QUICK_NUDGES = [
@@ -63,6 +65,13 @@ function mountApp(): void {
   app.innerHTML = `
     <div class="surface-pattern-overlay" aria-hidden="true"></div>
     <div class="grain-overlay" aria-hidden="true"></div>
+    <div class="mood-drop-overlay" id="mood-drop-overlay" data-active="false" aria-hidden="true">
+      <div class="mood-drop-frame">
+        <span class="mood-drop-kicker">Non-Verbal Steering</span>
+        <p class="mood-drop-prompt">Drop an image to sense its mood across 33 tokens</p>
+        <span class="mood-drop-note">100% local in-browser · &lt;15 ms</span>
+      </div>
+    </div>
     <div class="shell">
       <header class="topbar">
         <span class="brand-name">Cambium</span>
@@ -105,14 +114,29 @@ function mountApp(): void {
               </button>
               <div class="nudge-row" id="nudge-row" aria-label="Quick nudges"></div>
             </div>
+            <div class="specimen-mood-strip" id="specimen-mood-strip" data-active="false" aria-label="Sensed image mood"></div>
             <div class="shift-panel" id="shift-panel" aria-label="Changes from previous state"></div>
           </section>
         </div>
 
+        <section class="mood-lab-section" aria-label="Non-verbal steering">
+          <div class="thesis-meta">
+            <span class="thesis-num">01</span>
+            <span class="thesis-rule" aria-hidden="true"></span>
+            <span>Experimental</span>
+          </div>
+          <h2 class="thesis-heading">Non-verbal steering.</h2>
+          <p class="thesis-body">
+            In theory, anything mappable to the design token-space can be applied to the styling engine; including images! Try
+            an uploaded or drag-and-drop'd image.
+          </p>
+          <div class="mood-lab-card" id="mood-lab-card"></div>
+        </section>
+
         <section class="theses" aria-label="Directions of exploration">
           <article class="thesis">
             <div class="thesis-meta">
-              <span class="thesis-num">01</span>
+              <span class="thesis-num">02</span>
               <span class="thesis-rule" aria-hidden="true"></span>
               <span>Exploring now</span>
             </div>
@@ -133,7 +157,7 @@ function mountApp(): void {
 
           <article class="thesis">
             <div class="thesis-meta">
-              <span class="thesis-num">02</span>
+              <span class="thesis-num">03</span>
               <span class="thesis-rule" aria-hidden="true"></span>
               <span>Next direction</span>
             </div>
@@ -156,6 +180,7 @@ function mountApp(): void {
           <div class="dock-progress-fill" id="dock-progress-fill"></div>
         </div>
         <form class="prompt-shell" id="prompt-form">
+          <input type="file" accept="image/*" id="mood-file-input" hidden />
           <input
             type="text"
             class="prompt-input"
@@ -164,6 +189,19 @@ function mountApp(): void {
             spellcheck="false"
             placeholder="Describe a mood or nudge… e.g. “warmer”, “midnight Tokyo jazz bar”, “more spacious”"
           />
+          <button
+            type="button"
+            class="prompt-mood-btn"
+            id="mood-pick-btn"
+            title="Sense mood from an image (or drag & drop anywhere)"
+            aria-label="Sense mood from an image"
+          >
+            <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <rect x="2.25" y="3.25" width="15.5" height="13.5" rx="2" stroke="currentColor" stroke-width="1.5"/>
+              <circle cx="7" cy="7.5" r="1.4" fill="currentColor"/>
+              <path d="M3.5 14.5L7.6 10.4L10.6 13.2L13.1 10.8L16.5 14.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
           <button
             type="button"
             class="prompt-reroll"
@@ -197,6 +235,11 @@ function mountApp(): void {
   const nudgeRow = document.getElementById('nudge-row')!;
   const promptForm = document.getElementById('prompt-form') as HTMLFormElement;
   const promptInput = document.getElementById('prompt-input') as HTMLInputElement;
+  const moodPickBtn = document.getElementById('mood-pick-btn') as HTMLButtonElement;
+  const moodFileInput = document.getElementById('mood-file-input') as HTMLInputElement;
+  const moodDropOverlay = document.getElementById('mood-drop-overlay')!;
+  const specimenMoodStrip = document.getElementById('specimen-mood-strip')!;
+  const moodLabCard = document.getElementById('mood-lab-card')!;
   const rerollBtn = document.getElementById('reroll-btn') as HTMLButtonElement;
   const cycleAnchorBtn = document.getElementById('cycle-anchor-btn') as HTMLButtonElement;
   const resetAnchorBtn = document.getElementById('reset-anchor-btn') as HTMLButtonElement;
@@ -236,6 +279,7 @@ function mountApp(): void {
   let neuralEngine: CambiumInferenceEngine | null = null;
   let inspector!: InspectorController;
   let shiftViz!: ShiftVizController;
+  let moodDrop!: MoodDropController;
 
   const supportsViewTransition =
     typeof document !== 'undefined' &&
@@ -414,6 +458,7 @@ function mountApp(): void {
         manualPolarityOverride = null;
         activeStateLabel.textContent = ring.label;
         statusDetail.textContent = ring.label;
+        moodDrop.setActiveMood(ring.moodPayload ?? null);
         commitTransition(before, ring.genome, ring.label);
         inspector.setActiveAnchor(null);
         renderRings();
@@ -423,7 +468,11 @@ function mountApp(): void {
     ringsBar.scrollLeft = ringsBar.scrollWidth;
   };
 
-  const pushRing = (label: string, genome: CambiumGenome) => {
+  const pushRing = (
+    label: string,
+    genome: CambiumGenome,
+    moodPayload: SensedMoodPayload | null = null
+  ) => {
     const resolved = resolveGenome(genome, serifActive);
     const ring: GrowthRing = {
       id: ++ringSeq,
@@ -431,6 +480,7 @@ function mountApp(): void {
       genome: cloneGenome(genome),
       bgHex: resolved.metrics.bgHex,
       accentHex: resolved.metrics.accentHex,
+      moodPayload,
     };
     rings.push(ring);
     if (rings.length > 24) rings.shift();
@@ -461,6 +511,7 @@ function mountApp(): void {
         : anchor.name;
     activeStateLabel.textContent = label;
     statusDetail.textContent = label;
+    moodDrop.setActiveMood(null);
     inspector.setActiveAnchor(anchor.id);
     commitTransition(before, target, label, null, anchorEl);
     pushRing(label, target);
@@ -489,6 +540,7 @@ function mountApp(): void {
 
     const ringLabel = isReroll ? `${clean} (v${variationCounter})` : clean;
     activeStateLabel.textContent = clean;
+    moodDrop.setActiveMood(null);
     inspector.setActiveAnchor(null);
 
     if (neuralEngine) {
@@ -534,6 +586,7 @@ function mountApp(): void {
       currentStateLabel = 'Custom';
       activeStateLabel.textContent = 'Custom';
       statusDetail.textContent = 'Manual token edit';
+      moodDrop.setActiveMood(null);
       inspector.setActiveAnchor(null);
       settledTargetGenome = cloneGenome(edited);
       applyThemeDom(settledTargetGenome);
@@ -673,6 +726,7 @@ function mountApp(): void {
     lastPrompt = label;
     activeStateLabel.textContent = label;
     statusDetail.textContent = label;
+    moodDrop.setActiveMood(null);
     inspector.setActiveAnchor(null);
     commitTransition(cur, next, label, null);
     pushRing(label, next);
@@ -695,6 +749,38 @@ function mountApp(): void {
     chip.addEventListener('click', () => void submitPrompt(nudge, false, chip));
     nudgeRow.appendChild(chip);
   }
+
+  moodDrop = new MoodDropController({
+    labContainer: moodLabCard,
+    stripContainer: specimenMoodStrip,
+    overlayEl: moodDropOverlay,
+    dockPickBtn: moodPickBtn,
+    fileInput: moodFileInput,
+    onMoodSensed: (payload, anchorEl) => {
+      const before = cloneGenome(settledTargetGenome);
+      manualPolarityOverride = null;
+      lastPrompt = payload.label;
+      lastBaseGenome = cloneGenome(payload.genome);
+      lastSalienceDelta = null;
+      variationCounter = 0;
+
+      const msText = payload.latencyMs < 1 ? '<1 ms' : `${Math.round(payload.latencyMs)} ms`;
+      activeStateLabel.textContent = payload.label;
+      statusDetail.textContent = `${payload.summaryTags.slice(0, 3).join(' · ')} · ${msText}`;
+      inspector.setActiveAnchor(null);
+
+      commitTransition(before, payload.genome, payload.label, null, anchorEl);
+      pushRing(payload.label, payload.genome, payload);
+      stretchtext.applySalience(
+        salience.observePassive('image-mood', 'design', 'Sensed mood from an image', 0.14, 2),
+        false,
+        anchorEl ? anchorEl.getBoundingClientRect().top : undefined
+      );
+    },
+    onError: (msg) => {
+      statusDetail.textContent = msg;
+    },
+  });
 
   applyThemeDom(initialAnchor.genome);
   spring.setImmediate(initialAnchor.genome);
