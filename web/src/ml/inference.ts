@@ -153,6 +153,38 @@ export class CambiumInferenceEngine {
     return this.tokenizer.encodeWithTokens(prompt);
   }
 
+  /**
+   * Run CambiumFlowModel directly from an arbitrary L2-normalized 384-dim semantic
+   * embedding (e.g., from CambiumVision image encoding or an image+text blend).
+   */
+  public evolveFromEmbedding(
+    embedding: Float32Array,
+    zCurrGenome: CambiumGenome,
+    seed?: number,
+    noiseScale = 0.45,
+    guidanceScale?: number
+  ): { genome: CambiumGenome; gate: Float32Array; salienceDelta: number; latencyMs: number } {
+    const t0 = performance.now();
+    const fullCurr = genomeToVector(zCurrGenome);
+    const zCurr = fullCurr.subarray(0, this.modelDim);
+    const noise = sampleGaussianNoise(this.modelDim, seed);
+    if (noiseScale !== 1) {
+      for (let i = 0; i < noise.length; i++) noise[i] *= noiseScale;
+    }
+    const res = this.cpu.sampleFlow(embedding, zCurr, noise, undefined, guidanceScale);
+    const zOut = new Float32Array(fullCurr);
+    zOut.set(res.zOut, 0);
+    const gate = new Float32Array(GENOME_DIM);
+    gate.set(res.gate, 0);
+    const salienceDelta = dot384(embedding, this.mlProto) - dot384(embedding, this.designProto);
+    return {
+      genome: vectorToGenome(zOut),
+      gate,
+      salienceDelta,
+      latencyMs: performance.now() - t0,
+    };
+  }
+
   public async evolve(
     prompt: string,
     zCurrGenome: CambiumGenome,

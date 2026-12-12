@@ -41,6 +41,7 @@ export interface ImageMoodResult {
   genome: CambiumGenome;
   label: string;
   latencyMs: number;
+  engineMode?: 'neural-hybrid' | 'perceptual';
   paletteHex: {
     bg: string;
     accent: string;
@@ -48,6 +49,8 @@ export interface ImageMoodResult {
   };
   signals: ImageMoodSignals;
   summaryTags: string[];
+  /** Optional 128x128 RGB uint8 buffer for local CambiumVision neural encoding */
+  visionRgb128?: Uint8Array;
 }
 
 export type SamplePlateId =
@@ -1230,6 +1233,77 @@ export function renderSamplePlateDataUrl(id: SamplePlateId, size = 144): string 
   return canvas.toDataURL('image/png');
 }
 
+function rgbaToRgb(rgba: Uint8ClampedArray | Uint8Array): Uint8Array {
+  const n = rgba.length >>> 2;
+  const out = new Uint8Array(n * 3);
+  for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
+    out[j] = rgba[i];
+    out[j + 1] = rgba[i + 1];
+    out[j + 2] = rgba[i + 2];
+  }
+  return out;
+}
+
+/**
+ * Option B Hybrid Fusion:
+ * - CambiumVision (int4 DeiT-Tiny) -> CambiumFlowModel drives semantic typography,
+ *   layout structure, card material, display style, ornament, density, grain & motion.
+ * - Exact OKLCH pixel extractor anchors ground/accent hues, polarity, and pastel/mono fidelity.
+ */
+export function fuseVisionWithColorAnchor(
+  semanticGenome: CambiumGenome,
+  perceptual: ImageMoodResult,
+  totalLatencyMs: number
+): ImageMoodResult {
+  const c = perceptual.genome;
+  const isMono = perceptual.signals.chromaEnergy < 0.08 && c.accent_chroma < 0.16;
+  const fused: CambiumGenome = {
+    ...semanticGenome,
+    polarity: c.polarity,
+    ground_depth: lerp(semanticGenome.ground_depth, c.ground_depth, 0.65),
+    bg_hue_cos: c.bg_hue_cos,
+    bg_hue_sin: c.bg_hue_sin,
+    bg_chroma: isMono ? Math.min(semanticGenome.bg_chroma, 0.08) : lerp(semanticGenome.bg_chroma, c.bg_chroma, 0.75),
+    accent_hue_cos: c.accent_hue_cos,
+    accent_hue_sin: c.accent_hue_sin,
+    accent_chroma: isMono
+      ? Math.min(semanticGenome.accent_chroma, 0.14)
+      : lerp(semanticGenome.accent_chroma, c.accent_chroma, 0.8),
+    accent_lightness: lerp(semanticGenome.accent_lightness, c.accent_lightness, 0.78),
+    accent_dominance: isMono
+      ? Math.min(semanticGenome.accent_dominance, 0.24)
+      : semanticGenome.accent_dominance,
+  };
+  const resolved = resolveGenome(fused);
+  const voiceLabel =
+    resolved.displayVoice === 'serif'
+      ? 'Fraunces serif'
+      : resolved.displayVoice === 'grotesque'
+        ? 'Archivo grotesque'
+        : 'Recursive mono';
+  return {
+    ...perceptual,
+    genome: fused,
+    latencyMs: totalLatencyMs,
+    engineMode: 'neural-hybrid',
+    paletteHex: {
+      bg: resolved.metrics.bgHex,
+      accent: resolved.metrics.accentHex,
+      secondary: oklchToHex(resolved.palette.secondary),
+    },
+    signals: {
+      ...perceptual.signals,
+      voiceLabel,
+    },
+    summaryTags: [
+      'vision+flow',
+      perceptual.signals.polarityLabel,
+      `${resolved.displayVoice} · ${resolved.layoutMode}`,
+      `${Math.max(1, Math.round(totalLatencyMs))} ms`,
+    ],
+  };
+}
+
 /** Analyze a procedural sample plate through the exact same perceptual pipeline as dropped files. */
 export function senseSamplePlate(
   id: SamplePlateId
@@ -1237,9 +1311,11 @@ export function senseSamplePlate(
   const plate = getSamplePlate(id);
   const buf = plate.renderBuffer(MAX_ANALYSIS_DIM);
   const result = analyzeImageDataToGenome(buf, plate.name);
+  const buf128 = plate.renderBuffer(128);
+  const visionRgb128 = rgbaToRgb(buf128.data);
   const thumbDataUrl =
     typeof document !== 'undefined' ? renderSamplePlateDataUrl(id, 96) : '';
-  return { ...result, thumbDataUrl };
+  return { ...result, visionRgb128, thumbDataUrl };
 }
 
 function cleanFileLabel(filename: string): string {
@@ -1307,7 +1383,22 @@ export async function senseImageFile(
 
     const result = analyzeImageDataToGenome(imgData, cleanFileLabel(file.name || ''));
 
-    // 2. Crisp 96x96 center-cropped thumbnail
+    // 2. Crisp 96x96 thumbnail & 128x128 center-cropped RGB buffer for CambiumVision
+    const side = Math.min(srcW, srcH);
+    const sx = Math.floor((srcW - side) * 0.5);
+    const sy = Math.floor((srcH - side) * 0.5);
+
+    const visionSize = 128;
+    const visionCanvas = document.createElement('canvas');
+    visionCanvas.width = visionSize;
+    visionCanvas.height = visionSize;
+    const vCtx = visionCanvas.getContext('2d', { willReadFrequently: true });
+    let visionRgb128: Uint8Array | undefined;
+    if (vCtx) {
+      decoded.draw(vCtx, sx, sy, side, side, 0, 0, visionSize, visionSize);
+      visionRgb128 = rgbaToRgb(vCtx.getImageData(0, 0, visionSize, visionSize).data);
+    }
+
     const thumbSize = 96;
     const thumbCanvas = document.createElement('canvas');
     thumbCanvas.width = thumbSize;
@@ -1315,14 +1406,11 @@ export async function senseImageFile(
     const tCtx = thumbCanvas.getContext('2d');
     let thumbDataUrl = '';
     if (tCtx) {
-      const side = Math.min(srcW, srcH);
-      const sx = Math.floor((srcW - side) * 0.5);
-      const sy = Math.floor((srcH - side) * 0.5);
       decoded.draw(tCtx, sx, sy, side, side, 0, 0, thumbSize, thumbSize);
       thumbDataUrl = thumbCanvas.toDataURL('image/png');
     }
 
-    return { ...result, thumbDataUrl };
+    return { ...result, visionRgb128, thumbDataUrl };
   } finally {
     decoded.cleanup();
   }

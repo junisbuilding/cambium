@@ -8,10 +8,12 @@ import './styles.css';
 import { GOLDEN_ANCHORS, GoldenAnchor } from './engine/anchors';
 import { CambiumGenome, cloneGenome } from './engine/genome';
 import { interpretPromptPreview } from './engine/heuristicNudger';
+import { ImageMoodResult, fuseVisionWithColorAnchor } from './engine/imageMood';
 import { applyTokensToElement, resolveGenome } from './engine/resolver';
 import { AudienceSalienceModel } from './engine/salience';
 import { GenomeSpringEngine } from './engine/spring';
 import { CambiumInferenceEngine } from './ml/inference';
+import { CambiumVisionEngine } from './ml/visionEngine';
 import { WordPieceToken } from './ml/wordpiece';
 import { flyPromptCue } from './ui/flightCue';
 import { InspectorController } from './ui/inspector';
@@ -277,6 +279,9 @@ function mountApp(): void {
   let sliderSignaled = false;
   let activeViewTransition: ViewTransitionLike | null = null;
   let neuralEngine: CambiumInferenceEngine | null = null;
+  let visionEngine: CambiumVisionEngine | null = null;
+  let lastImageMood: (ImageMoodResult & { thumbDataUrl: string }) | null = null;
+  let lastImageEmbedding: Float32Array | null = null;
   let inspector!: InspectorController;
   let shiftViz!: ShiftVizController;
   let moodDrop!: MoodDropController;
@@ -505,6 +510,8 @@ function mountApp(): void {
     lastBaseGenome = cloneGenome(target);
     lastSalienceDelta = null;
     variationCounter = 0;
+    lastImageMood = null;
+    lastImageEmbedding = null;
     const label =
       respectManualPolarity && manualPolarityOverride !== null
         ? `${anchor.name} (${manualPolarityOverride ? 'Dark' : 'Light'})`
@@ -538,10 +545,31 @@ function mountApp(): void {
       lastBaseGenome = cloneGenome(base);
     }
 
+    if (!isReroll) {
+      lastImageMood = null;
+      lastImageEmbedding = null;
+    }
+
     const ringLabel = isReroll ? `${clean} (v${variationCounter})` : clean;
     activeStateLabel.textContent = clean;
-    moodDrop.setActiveMood(null);
+    if (!isReroll || !lastImageMood) {
+      moodDrop.setActiveMood(null);
+    }
     inspector.setActiveAnchor(null);
+
+    // Reroll directly in shared 384-dim space if the active state came from CambiumVision!
+    if (isReroll && lastImageEmbedding && lastImageMood && neuralEngine) {
+      const t0 = performance.now();
+      const flowRes = neuralEngine.evolveFromEmbedding(lastImageEmbedding, base, undefined, 0.85);
+      const fused = fuseVisionWithColorAnchor(flowRes.genome, lastImageMood, performance.now() - t0);
+      const updated = { ...fused, thumbDataUrl: lastImageMood.thumbDataUrl };
+      moodDrop.setActiveMood(updated);
+      const diff = commitTransition(base, updated.genome, ringLabel, flowRes.gate, anchorEl);
+      const topLabels = diff.topShifts.slice(0, 3).map((s) => s.label);
+      statusDetail.textContent = topLabels.length > 0 ? topLabels.join(', ') : `Vision reroll v${variationCounter}`;
+      pushRing(ringLabel, updated.genome, updated);
+      return;
+    }
 
     if (neuralEngine) {
       try {
@@ -757,25 +785,53 @@ function mountApp(): void {
     dockPickBtn: moodPickBtn,
     fileInput: moodFileInput,
     onMoodSensed: (payload, anchorEl) => {
-      const before = cloneGenome(settledTargetGenome);
-      manualPolarityOverride = null;
-      lastPrompt = payload.label;
-      lastBaseGenome = cloneGenome(payload.genome);
-      lastSalienceDelta = null;
-      variationCounter = 0;
+      void (async () => {
+        const before = cloneGenome(settledTargetGenome);
+        manualPolarityOverride = null;
+        lastPrompt = payload.label;
+        lastBaseGenome = cloneGenome(before);
+        lastSalienceDelta = null;
+        variationCounter = 0;
 
-      const msText = payload.latencyMs < 1 ? '<1 ms' : `${Math.round(payload.latencyMs)} ms`;
-      activeStateLabel.textContent = payload.label;
-      statusDetail.textContent = `${payload.summaryTags.slice(0, 3).join(' · ')} · ${msText}`;
-      inspector.setActiveAnchor(null);
+        let finalPayload = payload;
+        let gate: Float32Array | null = null;
+        lastImageEmbedding = null;
+        lastImageMood = payload;
 
-      commitTransition(before, payload.genome, payload.label, null, anchorEl);
-      pushRing(payload.label, payload.genome, payload);
-      stretchtext.applySalience(
-        salience.observePassive('image-mood', 'design', 'Sensed mood from an image', 0.14, 2),
-        false,
-        anchorEl ? anchorEl.getBoundingClientRect().top : undefined
-      );
+        // Option B Hybrid: int4 DeiT-Tiny -> shared 384-dim space -> CambiumFlowModel + OKLCH Color Anchor
+        if (visionEngine && neuralEngine && payload.visionRgb128) {
+          try {
+            const t0 = performance.now();
+            const vis = await visionEngine.encodeRgbU8(payload.visionRgb128);
+            const flowRes = neuralEngine.evolveFromEmbedding(vis.embedding, before, undefined, 0.45);
+            const totalMs = payload.latencyMs + (performance.now() - t0);
+            const fused = fuseVisionWithColorAnchor(flowRes.genome, payload, totalMs);
+            finalPayload = { ...fused, thumbDataUrl: payload.thumbDataUrl };
+            gate = flowRes.gate;
+            lastSalienceDelta = flowRes.salienceDelta;
+            lastImageEmbedding = vis.embedding;
+            moodDrop.setActiveMood(finalPayload);
+          } catch (err) {
+            console.warn('[CambiumVision] Falling back to perceptual mood heuristic:', err);
+          }
+        }
+
+        const msText = finalPayload.latencyMs < 1 ? '<1 ms' : `${Math.round(finalPayload.latencyMs)} ms`;
+        activeStateLabel.textContent = finalPayload.label;
+        statusDetail.textContent = `${finalPayload.summaryTags.slice(0, 3).join(' · ')} · ${msText}`;
+        if (finalPayload.engineMode === 'neural-hybrid' && visionEngine) {
+          engineBadgeText.textContent = `${Math.round(finalPayload.latencyMs)} ms · vision ${visionEngine.backend === 'webgpu' ? 'GPU' : 'CPU'}`;
+        }
+        inspector.setActiveAnchor(null);
+
+        commitTransition(before, finalPayload.genome, finalPayload.label, gate, anchorEl);
+        pushRing(finalPayload.label, finalPayload.genome, finalPayload);
+        stretchtext.applySalience(
+          salience.observePassive('image-mood', 'design', 'Sensed mood from an image', 0.14, 2),
+          false,
+          anchorEl ? anchorEl.getBoundingClientRect().top : undefined
+        );
+      })();
     },
     onError: (msg) => {
       statusDetail.textContent = msg;
@@ -803,6 +859,14 @@ function mountApp(): void {
         engine.backend === 'webgpu' ? 'Local GPU ready' : 'Local CPU ready';
       refreshLensFigure();
       window.__cambiumVerifyParity = () => engine.verifyBrowserParity('/models');
+      // Quietly lazy-load CambiumVision (~3.4 MiB int4 DeiT-Tiny) in background without blocking text ready
+      void CambiumVisionEngine.load('/models')
+        .then((ve) => {
+          visionEngine = ve;
+        })
+        .catch(() => {
+          // Perceptual OKLCH fallback stays active seamlessly if vision pack is unavailable
+        });
     })
     .catch((err) => {
       console.error('[Cambium] Failed to load local model weights:', err);
