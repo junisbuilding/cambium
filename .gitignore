@@ -11,9 +11,14 @@ ml/__pycache__/
 # (Reproducible via `cambium_ml.generate_dataset`, `train`, and `export_webgpu`)
 ml/data/*.jsonl
 ml/data/*.npz
+ml/data/vision/*.npy
 ml/checkpoints/*.pt
 ml/checkpoints/minilm_tuned/
 web/public/models/*.bin
 ml/eval/*_contact_sheet.png
 ml/eval/*_contact_sheet.html
+ml/eval/vision_bench/images/
+ml/eval/vision_bench/*.npy
+ml/eval/vision_bench/*_contact_sheet.png
+ml/eval/vision_bench/*_contact_sheet.html
 demo/

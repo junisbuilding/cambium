@@ -1,0 +1,646 @@
+[
+  {
+    "id": "photo-00",
+    "source": "flickr8k_test",
+    "label": "A man racing on a motorbike",
+    "image_file": "images/photo-00.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-extended-motorsport-telemetry-1",
+        "cambium_text": "extended wide dark motorsport lap board",
+        "siglip_cos": 0.0233
+      },
+      {
+        "id": "arch-extended-motorsport-telemetry-2",
+        "cambium_text": "matte carbon speedometer instrumentation",
+        "siglip_cos": -0.006
+      },
+      {
+        "id": "arch-extended-motorsport-telemetry-0",
+        "cambium_text": "Formula racing pit wall telemetry monitor",
+        "siglip_cos": -0.0065
+      }
+    ]
+  },
+  {
+    "id": "photo-01",
+    "source": "flickr8k_test",
+    "label": "A smiling woman punching a dog .",
+    "image_file": "images/photo-01.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-solarpunk-greenhouse-2",
+        "cambium_text": "lush emerald leaf and golden honey future",
+        "siglip_cos": -0.0203
+      },
+      {
+        "id": "arch-nordic-birch-cabin-2",
+        "cambium_text": "warm pale wood and wool blanket",
+        "siglip_cos": -0.0352
+      },
+      {
+        "id": "arch-nordic-birch-cabin-1",
+        "cambium_text": "cozy Scandinavian timber hygge",
+        "siglip_cos": -0.0384
+      }
+    ]
+  },
+  {
+    "id": "photo-02",
+    "source": "flickr8k_test",
+    "label": "a boy in an orange jacket climbes through a play tunnel",
+    "image_file": "images/photo-02.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-candy-pop-arcade-2",
+        "cambium_text": "bouncy joyful children's app",
+        "siglip_cos": 0.0466
+      },
+      {
+        "id": "arch-nocturnal-terminal-1",
+        "cambium_text": "nocturnal obsidian terminal, phosphor mint monospace, razor crisp mechanical feel",
+        "siglip_cos": -0.0316
+      },
+      {
+        "id": "arch-apollo-flight-manual-2",
+        "cambium_text": "spacecraft telemetry binder",
+        "siglip_cos": -0.0374
+      }
+    ]
+  },
+  {
+    "id": "photo-03",
+    "source": "flickr8k_test",
+    "label": "A girl is getting a tattoo on her hand .",
+    "image_file": "images/photo-03.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-academic-latex-monograph-0",
+        "cambium_text": "academic LaTeX mathematics paper",
+        "siglip_cos": -0.0094
+      },
+      {
+        "id": "arch-scandi-clinical-lab-1",
+        "cambium_text": "sterile medical instrument interface",
+        "siglip_cos": -0.0117
+      },
+      {
+        "id": "arch-gothic-manuscript-0",
+        "cambium_text": "medieval illuminated manuscript",
+        "siglip_cos": -0.0189
+      }
+    ]
+  },
+  {
+    "id": "photo-04",
+    "source": "flickr8k_test",
+    "label": "A homeless man in a white cap is standing behind large , orange cone",
+    "image_file": "images/photo-04.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-industrial-warning-depot-1",
+        "cambium_text": "heavy machinery safety signage",
+        "siglip_cos": 0.028
+      },
+      {
+        "id": "vis-023",
+        "cambium_text": "industrial warning equipment manual, safety yellow accent, sharp corners, bold uppercase grotesque placard",
+        "siglip_cos": -0.0313
+      },
+      {
+        "id": "arch-industrial-warning-depot-0",
+        "cambium_text": "industrial warehouse caution yellow and steel",
+        "siglip_cos": -0.032
+      }
+    ]
+  },
+  {
+    "id": "photo-05",
+    "source": "flickr8k_test",
+    "label": "A man is standing on a sidewalk in the background with a blurry imag",
+    "image_file": "images/photo-05.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-overcast-european-print-0",
+        "cambium_text": "rainy afternoon European streetcar stub",
+        "siglip_cos": 0.0725
+      },
+      {
+        "id": "arch-rainy-shibuya-2am-0",
+        "cambium_text": "2am Rainy Shibuya",
+        "siglip_cos": 0.0491
+      },
+      {
+        "id": "arch-nocturnal-terminal-1",
+        "cambium_text": "nocturnal obsidian terminal, phosphor mint monospace, razor crisp mechanical feel",
+        "siglip_cos": 0.031
+      }
+    ]
+  },
+  {
+    "id": "photo-06",
+    "source": "flickr8k_test",
+    "label": "a man crashes into the water with his parachute .",
+    "image_file": "images/photo-06.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-apollo-flight-manual-2",
+        "cambium_text": "spacecraft telemetry binder",
+        "siglip_cos": -0.0096
+      },
+      {
+        "id": "arch-apollo-flight-manual-0",
+        "cambium_text": "1960s NASA Apollo flight manual",
+        "siglip_cos": -0.0294
+      },
+      {
+        "id": "arch-alabaster-museum-2",
+        "cambium_text": "ultra-spacious sculpture exhibition",
+        "siglip_cos": -0.0318
+      }
+    ]
+  },
+  {
+    "id": "photo-07",
+    "source": "flickr8k_test",
+    "label": "Dogs chase each other .",
+    "image_file": "images/photo-07.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-candy-pop-arcade-2",
+        "cambium_text": "bouncy joyful children's app",
+        "siglip_cos": 0.0021
+      },
+      {
+        "id": "arch-sun-bleached-surf-zine-1",
+        "cambium_text": "warm coastal sand ocean turquoise and tangerine",
+        "siglip_cos": -0.001
+      },
+      {
+        "id": "arch-nordic-glacier-daylight-0",
+        "cambium_text": "crisp Nordic winter morning light",
+        "siglip_cos": -0.0067
+      }
+    ]
+  },
+  {
+    "id": "photo-08",
+    "source": "flickr8k_test",
+    "label": "A football player in red and white is holding both hands up .",
+    "image_file": "images/photo-08.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-noir-detective-pulp-1",
+        "cambium_text": "rain-slicked monochrome shadows and blood crimson",
+        "siglip_cos": -0.0104
+      },
+      {
+        "id": "arch-velvet-jazz-lounge-2",
+        "cambium_text": "deep burgundy plum and warm saxophone gold",
+        "siglip_cos": -0.0421
+      },
+      {
+        "id": "arch-cybernetic-hud-telemetry-1",
+        "cambium_text": "amber radar tactical cockpit display",
+        "siglip_cos": -0.0448
+      }
+    ]
+  },
+  {
+    "id": "photo-09",
+    "source": "flickr8k_test",
+    "label": "a lone snowboarder jumping in the air doing a trick .",
+    "image_file": "images/photo-09.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-nocturnal-terminal-1",
+        "cambium_text": "nocturnal obsidian terminal, phosphor mint monospace, razor crisp mechanical feel",
+        "siglip_cos": -0.0013
+      },
+      {
+        "id": "arch-nordic-glacier-daylight-0",
+        "cambium_text": "crisp Nordic winter morning light",
+        "siglip_cos": -0.002
+      },
+      {
+        "id": "arch-extended-motorsport-telemetry-1",
+        "cambium_text": "extended wide dark motorsport lap board",
+        "siglip_cos": -0.0076
+      }
+    ]
+  },
+  {
+    "id": "photo-10",
+    "source": "flickr8k_test",
+    "label": "A child sitting at a restaurant table holding a paper mask against h",
+    "image_file": "images/photo-10.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-mediterranean-citrus-sun-1",
+        "cambium_text": "bright Mediterranean lemon and cobalt ceramic",
+        "siglip_cos": -0.0031
+      },
+      {
+        "id": "arch-miyazaki-morning-0",
+        "cambium_text": "Miyazaki Morning",
+        "siglip_cos": -0.0043
+      },
+      {
+        "id": "vis-027",
+        "cambium_text": "quiet Copenhagen bakery menu, warm cream linen ground, organic serif, generous spaciousness",
+        "siglip_cos": -0.0058
+      }
+    ]
+  },
+  {
+    "id": "photo-11",
+    "source": "flickr8k_test",
+    "label": "Two elderly people walk down a city sidewalk by words written in cha",
+    "image_file": "images/photo-11.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-condensed-exhibition-signage-0",
+        "cambium_text": "Zurich museum condensed grotesque wall poster",
+        "siglip_cos": -0.024
+      },
+      {
+        "id": "arch-nocturnal-terminal-0",
+        "cambium_text": "Nocturnal Terminal",
+        "siglip_cos": -0.0255
+      },
+      {
+        "id": "arch-nocturnal-terminal-1",
+        "cambium_text": "nocturnal obsidian terminal, phosphor mint monospace, razor crisp mechanical feel",
+        "siglip_cos": -0.0316
+      }
+    ]
+  },
+  {
+    "id": "art-00",
+    "source": "wikiart_holdout",
+    "label": "Artwork 00 (style=7 genre=2)",
+    "image_file": "images/art-00.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-apollo-flight-manual-2",
+        "cambium_text": "spacecraft telemetry binder",
+        "siglip_cos": 0.0619
+      },
+      {
+        "id": "arch-industrial-warning-depot-0",
+        "cambium_text": "industrial warehouse caution yellow and steel",
+        "siglip_cos": 0.058
+      },
+      {
+        "id": "arch-dieter-rams-braun-1",
+        "cambium_text": "1980s German industrial design",
+        "siglip_cos": 0.0547
+      }
+    ]
+  },
+  {
+    "id": "art-01",
+    "source": "wikiart_holdout",
+    "label": "Artwork 01 (style=12 genre=4)",
+    "image_file": "images/art-01.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-coral-reef-tropical-0",
+        "cambium_text": "vibrant coral reef lagoon",
+        "siglip_cos": 0.0629
+      },
+      {
+        "id": "vis-029",
+        "cambium_text": "sunny Amalfi coast postcard, bright sunlit ground, vivid azure and citrus accent, breezy italic serif",
+        "siglip_cos": 0.0569
+      },
+      {
+        "id": "arch-miyazaki-morning-0",
+        "cambium_text": "Miyazaki Morning",
+        "siglip_cos": 0.0549
+      }
+    ]
+  },
+  {
+    "id": "art-02",
+    "source": "wikiart_holdout",
+    "label": "Artwork 02 (style=23 genre=3)",
+    "image_file": "images/art-02.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-gothic-manuscript-2",
+        "cambium_text": "dramatic gothic cathedral book",
+        "siglip_cos": 0.0507
+      },
+      {
+        "id": "arch-monastic-stone-0",
+        "cambium_text": "Monastic Stone",
+        "siglip_cos": 0.045
+      },
+      {
+        "id": "vis-014",
+        "cambium_text": "warm sepia archival museum ledger, aged paper grain, literary serif, calm drift",
+        "siglip_cos": 0.0162
+      }
+    ]
+  },
+  {
+    "id": "art-03",
+    "source": "wikiart_holdout",
+    "label": "Artwork 03 (style=21 genre=4)",
+    "image_file": "images/art-03.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-nordic-birch-cabin-0",
+        "cambium_text": "Nordic birch cabin in winter",
+        "siglip_cos": 0.0844
+      },
+      {
+        "id": "arch-nordic-birch-cabin-1",
+        "cambium_text": "cozy Scandinavian timber hygge",
+        "siglip_cos": 0.0325
+      },
+      {
+        "id": "arch-arctic-aurora-night-2",
+        "cambium_text": "crisp frozen arctic night",
+        "siglip_cos": 0.0282
+      }
+    ]
+  },
+  {
+    "id": "art-04",
+    "source": "wikiart_holdout",
+    "label": "Artwork 04 (style=3 genre=2)",
+    "image_file": "images/art-04.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-pastel-chalk-studio-2",
+        "cambium_text": "gentle chalky pastel minimalism",
+        "siglip_cos": 0.0838
+      },
+      {
+        "id": "arch-brushed-titanium-spatial-2",
+        "cambium_text": "airy translucent silver and cobalt blue",
+        "siglip_cos": 0.0824
+      },
+      {
+        "id": "arch-pastel-chalk-studio-1",
+        "cambium_text": "airy blush and mint pastel design",
+        "siglip_cos": 0.0684
+      }
+    ]
+  },
+  {
+    "id": "art-05",
+    "source": "wikiart_holdout",
+    "label": "Artwork 05 (style=3 genre=2)",
+    "image_file": "images/art-05.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-constructivist-poster-0",
+        "cambium_text": "Soviet constructivist poster",
+        "siglip_cos": 0.0444
+      },
+      {
+        "id": "arch-kodak-portra-analog-2",
+        "cambium_text": "nostalgic sun-drenched cream and muted amber",
+        "siglip_cos": 0.0371
+      },
+      {
+        "id": "arch-noir-detective-pulp-0",
+        "cambium_text": "1940s film noir detective novel",
+        "siglip_cos": 0.0333
+      }
+    ]
+  },
+  {
+    "id": "art-06",
+    "source": "wikiart_holdout",
+    "label": "Artwork 06 (style=9 genre=9)",
+    "image_file": "images/art-06.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-autumn-orchard-2",
+        "cambium_text": "cozy fall harvest magazine",
+        "siglip_cos": 0.0343
+      },
+      {
+        "id": "arch-autumn-orchard-1",
+        "cambium_text": "burnt maple leaves pumpkin and chestnut",
+        "siglip_cos": 0.0236
+      },
+      {
+        "id": "arch-autumn-orchard-0",
+        "cambium_text": "crisp October autumn orchard",
+        "siglip_cos": 0.014
+      }
+    ]
+  },
+  {
+    "id": "art-07",
+    "source": "wikiart_holdout",
+    "label": "Artwork 07 (style=4 genre=10)",
+    "image_file": "images/art-07.png",
+    "teacher_top_concepts": [
+      {
+        "id": "vis-044",
+        "cambium_text": "moody dark studio gallery monograph, deep charcoal ground, whispered accent, flush editorial, studio wash",
+        "siglip_cos": 0.0446
+      },
+      {
+        "id": "arch-chiaroscuro-portrait-folio-0",
+        "cambium_text": "chiaroscuro fine-art portrait exhibition book",
+        "siglip_cos": -0.0221
+      },
+      {
+        "id": "arch-gothic-manuscript-0",
+        "cambium_text": "medieval illuminated manuscript",
+        "siglip_cos": -0.0288
+      }
+    ]
+  },
+  {
+    "id": "art-08",
+    "source": "wikiart_holdout",
+    "label": "Artwork 08 (style=24 genre=4)",
+    "image_file": "images/art-08.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-desert-terracotta-adobe-1",
+        "cambium_text": "sun-baked clay and warm canyon ochre",
+        "siglip_cos": 0.0731
+      },
+      {
+        "id": "arch-desert-terracotta-adobe-0",
+        "cambium_text": "Santa Fe desert terracotta adobe",
+        "siglip_cos": 0.0465
+      },
+      {
+        "id": "arch-nocturnal-terminal-1",
+        "cambium_text": "nocturnal obsidian terminal, phosphor mint monospace, razor crisp mechanical feel",
+        "siglip_cos": 0.0328
+      }
+    ]
+  },
+  {
+    "id": "art-09",
+    "source": "wikiart_holdout",
+    "label": "Artwork 09 (style=3 genre=10)",
+    "image_file": "images/art-09.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-apollo-flight-manual-0",
+        "cambium_text": "1960s NASA Apollo flight manual",
+        "siglip_cos": 0.0378
+      },
+      {
+        "id": "arch-apollo-flight-manual-2",
+        "cambium_text": "spacecraft telemetry binder",
+        "siglip_cos": 0.0372
+      },
+      {
+        "id": "arch-cybernetic-hud-telemetry-2",
+        "cambium_text": "retro-futuristic Alien Nostromo computer",
+        "siglip_cos": 0.0354
+      }
+    ]
+  },
+  {
+    "id": "art-10",
+    "source": "wikiart_holdout",
+    "label": "Artwork 10 (style=3 genre=1)",
+    "image_file": "images/art-10.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-tuscan-olive-vineyard-2",
+        "cambium_text": "sunlit Italian countryside trattoria",
+        "siglip_cos": 0.0515
+      },
+      {
+        "id": "arch-miyazaki-morning-0",
+        "cambium_text": "Miyazaki Morning",
+        "siglip_cos": 0.0254
+      },
+      {
+        "id": "arch-mediterranean-citrus-sun-0",
+        "cambium_text": "sunlit Italian Riviera summer poster",
+        "siglip_cos": 0.021
+      }
+    ]
+  },
+  {
+    "id": "art-11",
+    "source": "wikiart_holdout",
+    "label": "Artwork 11 (style=23 genre=3)",
+    "image_file": "images/art-11.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-chiaroscuro-portrait-folio-1",
+        "cambium_text": "nocturnal silver gelatin monochrome monograph",
+        "siglip_cos": 0.0452
+      },
+      {
+        "id": "arch-pacific-northwest-pine-2",
+        "cambium_text": "damp moss green and overcast grey",
+        "siglip_cos": 0.0406
+      },
+      {
+        "id": "arch-nocturnal-terminal-1",
+        "cambium_text": "nocturnal obsidian terminal, phosphor mint monospace, razor crisp mechanical feel",
+        "siglip_cos": 0.0268
+      }
+    ]
+  },
+  {
+    "id": "sample-kyoto-jazz",
+    "source": "sample_plate",
+    "label": "Kyoto Jazz Nocturne",
+    "image_file": "images/sample-kyoto-jazz.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-velvet-jazz-lounge-2",
+        "cambium_text": "deep burgundy plum and warm saxophone gold",
+        "siglip_cos": 0.0768
+      },
+      {
+        "id": "arch-midnight-plum-synth-1",
+        "cambium_text": "deep plum indigo with warm coral glow",
+        "siglip_cos": 0.0622
+      },
+      {
+        "id": "arch-nocturnal-terminal-1",
+        "cambium_text": "nocturnal obsidian terminal, phosphor mint monospace, razor crisp mechanical feel",
+        "siglip_cos": 0.0571
+      }
+    ]
+  },
+  {
+    "id": "sample-bauhaus-vermilion",
+    "source": "sample_plate",
+    "label": "Bauhaus Vermilion Grid",
+    "image_file": "images/sample-bauhaus-vermilion.png",
+    "teacher_top_concepts": [
+      {
+        "id": "vis-003",
+        "cambium_text": "Bauhaus geometric primary color poster, sharp corners, framed placard, bold chromatic rules, grotesque sans",
+        "siglip_cos": 0.1247
+      },
+      {
+        "id": "vis-002",
+        "cambium_text": "Swiss modernist railway timetable, stark gallery white, vermilion red, broadsheet grid, uppercase grotesque",
+        "siglip_cos": 0.097
+      },
+      {
+        "id": "arch-bauhaus-primary-school-0",
+        "cambium_text": "Bauhaus primary colors geometric",
+        "siglip_cos": 0.0948
+      }
+    ]
+  },
+  {
+    "id": "sample-pastel-matcha",
+    "source": "sample_plate",
+    "label": "Pastel Matcha Morning",
+    "image_file": "images/sample-pastel-matcha.png",
+    "teacher_top_concepts": [
+      {
+        "id": "arch-pastel-chalk-studio-1",
+        "cambium_text": "airy blush and mint pastel design",
+        "siglip_cos": 0.0634
+      },
+      {
+        "id": "arch-nordic-glacier-daylight-2",
+        "cambium_text": "bright frosty Scandinavian minimal app",
+        "siglip_cos": 0.0513
+      },
+      {
+        "id": "arch-pastel-chalk-studio-2",
+        "cambium_text": "gentle chalky pastel minimalism",
+        "siglip_cos": 0.0501
+      }
+    ]
+  },
+  {
+    "id": "sample-prussian-blueprint",
+    "source": "sample_plate",
+    "label": "Prussian Blueprint Plate",
+    "image_file": "images/sample-prussian-blueprint.png",
+    "teacher_top_concepts": [
+      {
+        "id": "vis-005",
+        "cambium_text": "architectural Prussian blue drafting blueprint, drafting grid, crisp cyan technical monospace, uppercase",
+        "siglip_cos": 0.0792
+      },
+      {
+        "id": "arch-light-drafting-vellum-1",
+        "cambium_text": "crisp white millimeter grid engineering ledger",
+        "siglip_cos": 0.0714
+      },
+      {
+        "id": "vis-006",
+        "cambium_text": "clean technical grid diagram, drafting grid paper, crisp monospace, sharp corners",
+        "siglip_cos": 0.0545
+      }
+    ]
+  }
+]

@@ -1,0 +1,16 @@
+{
+  "n_eval": 28,
+  "mean_cos_quant_teacher": 0.7541,
+  "min_cos_quant_teacher": 0.3983,
+  "mean_cos_quant_f32": 0.9842,
+  "voice_counts": {
+    "grotesque": 4,
+    "serif": 19,
+    "mono": 5
+  },
+  "layout_counts": {
+    "broadsheet": 2,
+    "single": 18,
+    "split": 8
+  }
+}

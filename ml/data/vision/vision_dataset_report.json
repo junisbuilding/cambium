@@ -1,0 +1,12 @@
+{
+  "n_train": 7084,
+  "n_val": 616,
+  "n_eval": 28,
+  "img_size": 160,
+  "sources": {
+    "flickr8k": 4000,
+    "wikiart": 2500,
+    "synthetic_ui": 1200
+  },
+  "n_concepts": 220
+}
