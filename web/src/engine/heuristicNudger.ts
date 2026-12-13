@@ -1,4 +1,5 @@
 import { GOLDEN_ANCHORS } from './anchors';
+import { planEdits, constrainEdit } from './editPlan';
 import {
   CambiumGenome,
   clamp,
@@ -47,6 +48,13 @@ export function interpretPromptPreview(
   current: CambiumGenome,
   variationSeed = 0
 ): EvolutionResult {
+  const plan = planEdits(rawPrompt);
+  const result = preview(plan.clauses.join(', '), current, variationSeed);
+  constrainEdit(plan, current, result.genome);
+  return result;
+}
+
+function preview(rawPrompt: string, current: CambiumGenome, variationSeed: number): EvolutionResult {
   const text = rawPrompt.trim().toLowerCase();
   if (!text) {
     return { genome: cloneGenome(current), mode: 'nudge', summary: 'No change' };

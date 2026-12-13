@@ -1,0 +1,194 @@
+{
+  "version": "v5",
+  "selection": "Manual promotion of Cycle 6 with the zero-jump vision bridge. Automatic checks retained without waivers in the measurements.",
+  "steps": 12,
+  "cfg": 1.6,
+  "packs": {
+    "minilm_int4.bin": {
+      "contentHash": "279236e69c26",
+      "sha256": "279236e69c26ac34008115487fbfa20f9518ecfaeb4928fbafed60a0a3ec7d99",
+      "bytes": 12787440
+    },
+    "cambium_flow_f16.bin": {
+      "contentHash": "f2e99251f16d",
+      "sha256": "f2e99251f16dc9dc7dc5f628b059e2ca9fff5b85a7e403fede3a7597971308dc",
+      "bytes": 3254728
+    }
+  },
+  "vision_sha256": "2efd6ef9ba62406fd77a413237dd85879bad38ab32205db9db3b1fe818f10d4e",
+  "dev_of_185": {
+    "apply": 172,
+    "reroll": 168
+  },
+  "holdout_of_185": {
+    "apply": 163,
+    "reroll": 160
+  },
+  "historical_negation_of_320": {
+    "baseline_apply": 271,
+    "baseline_reroll": 269,
+    "candidate_apply": 286,
+    "candidate_reroll": 281
+  },
+  "prior_text_of_1120": {
+    "baseline_apply": 826,
+    "baseline_reroll": 793,
+    "candidate_apply": 830,
+    "candidate_reroll": 819
+  },
+  "fresh_text_of_1200": {
+    "baseline_apply": 830,
+    "baseline_reroll": 818,
+    "candidate_apply": 872,
+    "candidate_reroll": 866
+  },
+  "font_wash_repairs_of_10": 10,
+  "compound_of_40": {
+    "raw": 28,
+    "planned": 40
+  },
+  "vision_validation": {
+    "raw_mae": 0.051151543855667114,
+    "layout_mae": 0.03833751380443573,
+    "raw_polarity_agreement": 0.951298713684082,
+    "layout_agreement": 0.9196428656578064,
+    "large_layout_changes": 0,
+    "layout_counts": [
+      1283,
+      966,
+      215
+    ],
+    "cosine": 0.9752506613731384
+  },
+  "vision_tests": {
+    "old": {
+      "n": 28,
+      "raw_mae": 0.0697823092341423,
+      "layout_mae": 0.07215167582035065,
+      "raw_polarity_agreement": 0.8928571343421936,
+      "layout_agreement": 0.8571428656578064,
+      "large_layout_changes": 0,
+      "layout_counts": [
+        15,
+        12,
+        1
+      ],
+      "fused_mae": 0.04863150790333748,
+      "agreement": {
+        "layout_mode": 24,
+        "is_dark": 28,
+        "display_voice": 26,
+        "body_voice": 23,
+        "card_material": 26
+      },
+      "layout_misses": [
+        "photo-00",
+        "photo-08",
+        "photo-10",
+        "sample-pastel-matcha"
+      ],
+      "passed": true
+    },
+    "prior": {
+      "n": 32,
+      "raw_mae": 0.05694419890642166,
+      "layout_mae": 0.03337720409035683,
+      "raw_polarity_agreement": 0.90625,
+      "layout_agreement": 0.84375,
+      "large_layout_changes": 0,
+      "layout_counts": [
+        23,
+        9,
+        0
+      ],
+      "fused_mae": 0.03361715003848076,
+      "agreement": {
+        "layout_mode": 27,
+        "is_dark": 32,
+        "display_voice": 29,
+        "body_voice": 28,
+        "card_material": 29
+      },
+      "layout_misses": [
+        "424",
+        "436",
+        "440",
+        "482",
+        "495"
+      ],
+      "passed": false
+    },
+    "fresh": {
+      "n": 64,
+      "raw_mae": 0.06464526802301407,
+      "layout_mae": 0.05480404198169708,
+      "raw_polarity_agreement": 0.921875,
+      "layout_agreement": 0.890625,
+      "large_layout_changes": 0,
+      "layout_counts": [
+        42,
+        21,
+        1
+      ],
+      "fused_mae": 0.043615370988845825,
+      "agreement": {
+        "layout_mode": 57,
+        "is_dark": 64,
+        "display_voice": 58,
+        "body_voice": 53,
+        "card_material": 51
+      },
+      "layout_misses": [
+        "775",
+        "782",
+        "798",
+        "805",
+        "815",
+        "824",
+        "828"
+      ],
+      "passed": true
+    }
+  },
+  "gates": {
+    "dark": true,
+    "rounder": true,
+    "sharper": true,
+    "apply": true,
+    "reroll": true,
+    "apply_gap": true,
+    "reroll_gap": true,
+    "negation": true,
+    "prior_text": true,
+    "fresh_text": true,
+    "repairs": true,
+    "other_families": true,
+    "planned_compound": true,
+    "vision_validation": true,
+    "vision_old": true,
+    "vision_prior": false,
+    "vision_fresh": true,
+    "browser_parity": true
+  },
+  "failed_gates": [
+    "vision_prior"
+  ],
+  "limitations": [
+    "Prior photo layouts: 27/32 against 28 required. Separate 64-photo set: 57/64, no large changes.",
+    "Reversals mentioning both modes: 103/240 Apply and 104/240 Reroll on 12 new complaints. Trials include repeated starting points and noise draws.",
+    "Image comparisons measure compatibility with the prior solver, not preference."
+  ],
+  "training": {
+    "base": "runs/guard_prior",
+    "text": "cambium_ml.train_channels",
+    "encoder": "frozen INT4",
+    "width": [
+      256,
+      280
+    ],
+    "extra_train_pairs": 2806,
+    "image": "cambium_ml.train_bridge --epochs 24 --draws 4",
+    "image_selection": "validation only, 616 images; 7082 train images",
+    "image_epoch": 11
+  }
+}

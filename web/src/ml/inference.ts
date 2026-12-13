@@ -4,6 +4,7 @@ import {
   genomeToVector,
   vectorToGenome,
 } from '../engine/genome';
+import { planEdits, constrainEdit } from '../engine/editPlan';
 import { CpuCambiumEngine } from './cpuEngine';
 import { WebGpuCambiumEngine } from './webgpuEngine';
 import { LoadedModelAssets, loadModelAssets } from './weights';
@@ -33,7 +34,7 @@ function dot384(a: Float32Array, b: Float32Array): number {
   return acc;
 }
 
-function sampleGaussianNoise(dim = GENOME_DIM, seed?: number): Float32Array {
+export function sampleGaussianNoise(dim = GENOME_DIM, seed?: number): Float32Array {
   // Deterministic Box-Muller PRNG when seed is given, crypto/Math.random otherwise
   let state = seed !== undefined ? (seed ^ 0x9e3779b9) >>> 0 : (Math.random() * 0xffffffff) >>> 0;
   const nextU = () => {
@@ -193,8 +194,8 @@ export class CambiumInferenceEngine {
     guidanceScale?: number
   ): Promise<NeuralEvolutionResult> {
     const t0 = performance.now();
+    const plan = planEdits(prompt);
     const tokens = this.tokenizer.encodeWithTokens(prompt);
-    const ids = tokens.map((t) => t.id);
     const fullCurr = genomeToVector(zCurrGenome);
     const zCurr = fullCurr.subarray(0, this.modelDim);
     const noise = sampleGaussianNoise(this.modelDim, seed);
@@ -202,33 +203,53 @@ export class CambiumInferenceEngine {
       for (let i = 0; i < noise.length; i++) noise[i] *= noiseScale;
     }
 
-    let rawZOut: Float32Array;
-    let rawGate: Float32Array;
-    let embedding: Float32Array;
-    if (this.gpu) {
-      const res = await this.gpu.infer(ids, zCurr, noise, undefined, guidanceScale);
-      rawZOut = res.zOut;
-      rawGate = res.gate;
-      embedding = res.embedding;
-    } else {
-      embedding = this.cpu.encodeTokenIds(ids);
-      const res = this.cpu.sampleFlow(embedding, zCurr, noise, undefined, guidanceScale);
-      rawZOut = res.zOut;
-      rawGate = res.gate;
-    }
-
-    // Back-compat pad if running a 26-dim checkpoint against a 33-dim genome
+    // Evaluate independent edits against the same state and noise, not an accumulating chain.
+    // Two six-step edits cost the same number of flow passes as one full twelve-step solve.
+    const steps = plan.clauses.length > 1 ? 6 : undefined;
     const zOut = new Float32Array(fullCurr);
-    zOut.set(rawZOut, 0);
     const gate = new Float32Array(GENOME_DIM);
-    gate.set(rawGate, 0);
-
+    let embedding: Float32Array | undefined;
+    for (const clause of plan.clauses) {
+      const ids = clause === prompt ? tokens.map(t => t.id) : this.tokenizer.encode(clause);
+      const result = this.gpu
+        ? await this.gpu.infer(ids, zCurr, noise, steps, guidanceScale)
+        : this.inferCpu(ids, zCurr, noise, steps, guidanceScale);
+      if (!embedding) {
+        embedding = result.embedding;
+        zOut.set(result.zOut);
+        gate.set(result.gate);
+      } else {
+        for (let i = 0; i < embedding.length; i++) embedding[i] += result.embedding[i];
+        // Highest-confidence proposal wins; never splice sine and cosine across clauses.
+        for (let i = 0; i < this.modelDim;) {
+          const pair = i === 2 || i === 5;
+          const strength = pair ? result.gate[i] + result.gate[i + 1] : result.gate[i];
+          const prior = pair ? gate[i] + gate[i + 1] : gate[i];
+          if (strength >= prior) {
+            zOut[i] = result.zOut[i];
+            gate[i] = result.gate[i];
+            if (pair) {
+              zOut[i + 1] = result.zOut[i + 1];
+              gate[i + 1] = result.gate[i + 1];
+            }
+          }
+          i += pair ? 2 : 1;
+        }
+      }
+    }
+    if (!embedding) embedding = new Float32Array(this.mlProto.length);
+    if (plan.clauses.length > 1) {
+      const norm = Math.max(Math.sqrt(dot384(embedding, embedding)), 1e-12);
+      for (let i = 0; i < embedding.length; i++) embedding[i] /= norm;
+    }
+    const genome = plan.clauses.length ? vectorToGenome(zOut) : { ...zCurrGenome };
+    constrainEdit(plan, zCurrGenome, genome, gate);
     const salienceDelta = dot384(embedding, this.mlProto) - dot384(embedding, this.designProto);
     const latencyMs = performance.now() - t0;
     const gateDesc = summarizeGate(gate);
     const backendTag = this.backend === 'webgpu' ? 'local GPU' : 'local CPU';
     return {
-      genome: vectorToGenome(zOut),
+      genome,
       gate,
       embedding,
       tokens,
@@ -237,6 +258,11 @@ export class CambiumInferenceEngine {
       latencyMs,
       summary: `${gateDesc} · ${Math.round(latencyMs)} ms on ${backendTag}`,
     };
+  }
+
+  private inferCpu(ids: number[], current: Float32Array, noise: Float32Array, steps?: number, guidance?: number) {
+    const embedding = this.cpu.encodeTokenIds(ids);
+    return { embedding, ...this.cpu.sampleFlow(embedding, current, noise, steps, guidance) };
   }
 
   /** Dev helper: compare live browser engine outputs directly against exported PyTorch fixtures. */

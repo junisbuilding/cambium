@@ -24,15 +24,9 @@
       0.224,
       0.225
     ],
-    "quantCosineParity": 0.986699,
-    "valMetrics": {
-      "val_cos": 0.81264,
-      "val_cos_p10": 0.68764,
-      "val_top1": 0.2565,
-      "val_top5": 0.5731,
-      "mean_pairwise_cos": 0.415
-    },
-    "contentHash": "59101fbf0136"
+    "quantCosineParity": 0.987079,
+    "valMetrics": {},
+    "contentHash": "2efd6ef9ba62"
   },
   "byteLength": 3837696,
   "tensors": {

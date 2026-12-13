@@ -10,6 +10,7 @@ import {
   vectorToGenome,
 } from '../genome';
 import { interpretPromptPreview } from '../heuristicNudger';
+import { planEdits, constrainEdit } from '../editPlan';
 import { resolveGenome } from '../resolver';
 
 describe('Cambium Genome & Schema Parity', () => {
@@ -132,6 +133,57 @@ describe('Deterministic OKLCH Contrast Guardrails', () => {
 });
 
 describe('Stateful Nudge Preservation (Part-1 Preview)', () => {
+  it('preserves explicit groups including hue pairs on reroll, even against conflicting edits', () => {
+    const base = GOLDEN_ANCHORS.find(a => a.id === 'swiss-railway')!.genome;
+    const result = interpretPromptPreview('darker, more spacious, keep the colors and type', base, 3);
+    expect(result.genome.density).toBeGreaterThan(base.density);
+    for (const field of genomeSchema.fields.filter(f => ['color', 'type'].includes(f.group))) {
+      const key = GENOME_KEYS[field.index];
+      expect(result.genome[key]).toBe(base[key]);
+    }
+    expect(interpretPromptPreview('preserve the typography.', base, 7).genome).toEqual(base);
+  });
+
+  it('keeps locks out of both the edit clauses and active gate', () => {
+    const plan = planEdits('Leave my fonts alone but sharpen the borders and slow the transitions');
+    expect(plan.clauses).toEqual(['sharpen the borders', 'slow the transitions']);
+    const base = GOLDEN_ANCHORS[0].genome;
+    const next = { ...base, display_weight: 0.327, radius: 0.182 };
+    const gate = new Float32Array(GENOME_DIM).fill(1);
+    constrainEdit(plan, base, next, gate);
+    expect(next.display_weight).toBe(base.display_weight);
+    expect(next.radius).toBe(0.182);
+    expect(gate[GENOME_KEYS.indexOf('display_weight')]).toBe(0);
+    expect(gate[GENOME_KEYS.indexOf('radius')]).toBe(1);
+  });
+
+  it('reflects only reversed explicit edits, with negation, conflicts and locks taking priority', () => {
+    const base = { ...GOLDEN_ANCHORS[0].genome, radius: 0.5, motion_tempo: 0.5 };
+    for (const [request, expected] of [
+      ['keep colors, sharpen the corners', 0.25],
+      ['keep colors, do not sharpen the corners', 0.75],
+      ['keep colors, sharper corners and rounder corners', 0.75],
+      ['keep geometry, sharper corners', 0.5],
+      ['preserve the layout, make the shadows sharper', 0.75],
+    ] as const) {
+      const out = { ...base, radius: 0.75 };
+      constrainEdit(planEdits(request), base, out);
+      expect(out.radius).toEqual(expected);
+    }
+    const out = { ...base, motion_tempo: 0.9 };
+    constrainEdit(planEdits('leave type alone, slow down the transitions'), base, out);
+    expect(out.motion_tempo).toBeCloseTo(0.1);
+  });
+
+  it('does not split descriptions or interpret style qualifiers as immutable groups', () => {
+    for (const prompt of ['black and white', 'keep colors vivid, make the headings big', 'do not keep the layout']) {
+      expect(planEdits(prompt)).toEqual({ clauses: [prompt], protectedIndices: [] });
+    }
+    expect(planEdits('keep my layout, black and white').clauses).toEqual(['black and white']);
+    expect(planEdits('preserve motion, add space, darken, use serif, remove shadows').clauses)
+      .toEqual(['add space, darken, use serif, remove shadows']);
+  });
+
   it('nudging "warmer" on Nocturnal Terminal preserves dark polarity and monospace voice', () => {
     const terminal = GOLDEN_ANCHORS.find((a) => a.id === 'nocturnal-terminal')!.genome;
     const res = interpretPromptPreview('warmer', terminal);

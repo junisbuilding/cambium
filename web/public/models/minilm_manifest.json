@@ -1,6 +1,6 @@
 {
   "meta": {
-    "model": "ml/checkpoints/minilm_tuned",
+    "model": "runs/contrast/ml/checkpoints/minilm_tuned",
     "binFile": "minilm_int4.bin",
     "quant": "i4_g32",
     "groupSize": 32,
@@ -11,9 +11,9 @@
     "numLayers": 6,
     "maxSeqLen": 64,
     "layerNormEps": 1e-12,
-    "int8CosineParity": 0.96706,
-    "quantCosineParity": 0.96706,
-    "contentHash": "e3e3e761a5d5"
+    "int8CosineParity": 0.967957,
+    "quantCosineParity": 0.967957,
+    "contentHash": "279236e69c26"
   },
   "byteLength": 12787440,
   "tensors": {
