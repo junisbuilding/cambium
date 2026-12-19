@@ -1,6 +1,7 @@
 # Dependencies & build outputs
 web/node_modules/
 web/dist/
+web/.wrangler/
 ml/.venv/
 ml/__pycache__/
 **/__pycache__/
@@ -22,3 +23,4 @@ ml/eval/vision_bench/*.npy
 ml/eval/vision_bench/*_contact_sheet.png
 ml/eval/vision_bench/*_contact_sheet.html
 demo/
+experiments/
