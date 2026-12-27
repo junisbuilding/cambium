@@ -631,6 +631,20 @@ function mountApp(): void {
     if (!clean) return;
 
     const mySeq = ++inferSeq;
+    try {
+      await applySteer(clean, mySeq, isReroll, anchorEl);
+    } finally {
+      // A newer steer owns the indicator until it settles.
+      if (mySeq === inferSeq) delete promptForm.dataset.busy;
+    }
+  };
+
+  const applySteer = async (
+    clean: string,
+    mySeq: number,
+    isReroll: boolean,
+    anchorEl?: HTMLElement | null
+  ) => {
     let base: CambiumGenome;
     if (isReroll) {
       variationCounter += 1;
@@ -654,6 +668,15 @@ function mountApp(): void {
       moodDrop.setActiveMood(null);
     }
     inspector.setActiveAnchor(null);
+
+    // The pre-load heuristic fallback is instant; only model inference needs the indicator.
+    if (neuralEngine) {
+      promptForm.dataset.busy = 'true';
+      // CPU inference blocks the main thread, so let the indicator paint first.
+      // (`withResolvers` is not in our ES2022 lib.)
+      await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+      if (mySeq !== inferSeq) return;
+    }
 
     // Reroll directly in shared 384-dim space if the active state came from CambiumVision!
     if (isReroll && lastImageEmbedding && lastImageMood && neuralEngine) {
