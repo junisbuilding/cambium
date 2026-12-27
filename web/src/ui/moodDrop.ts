@@ -19,6 +19,8 @@ export interface MoodDropOptions {
   dockPickBtn: HTMLButtonElement;
   fileInput: HTMLInputElement;
   onMoodSensed: (payload: SensedMoodPayload, anchorEl?: HTMLElement | null) => void;
+  /** Runs `task` as a steer: under the loading indicator, and superseded by later choices. */
+  runSteer: (task: (superseded: () => boolean) => Promise<void>) => Promise<void>;
   onError?: (message: string) => void;
 }
 
@@ -58,6 +60,7 @@ export class MoodDropController {
   private readonly dockPickBtn: HTMLButtonElement;
   private readonly fileInput: HTMLInputElement;
   private readonly onMoodSensed: (payload: SensedMoodPayload, anchorEl?: HTMLElement | null) => void;
+  private readonly runSteer: MoodDropOptions['runSteer'];
   private readonly onError?: (message: string) => void;
 
   private dropzoneEl!: HTMLElement;
@@ -75,6 +78,7 @@ export class MoodDropController {
     this.dockPickBtn = opts.dockPickBtn;
     this.fileInput = opts.fileInput;
     this.onMoodSensed = opts.onMoodSensed;
+    this.runSteer = opts.runSteer;
     this.onError = opts.onError;
 
     this.renderLab();
@@ -317,10 +321,14 @@ export class MoodDropController {
     this.busy = true;
     this.dropzoneEl.dataset.sensing = 'true';
     try {
-      const sensed = await senseImageFile(file);
-      const payload: SensedMoodPayload = { ...sensed };
-      this.setActiveMood(payload);
-      this.onMoodSensed(payload, anchorEl);
+      // Decoding a large photo is slow too, so the steer starts before it.
+      await this.runSteer(async (superseded) => {
+        const sensed = await senseImageFile(file);
+        if (superseded()) return;
+        const payload: SensedMoodPayload = { ...sensed };
+        this.setActiveMood(payload);
+        this.onMoodSensed(payload, anchorEl);
+      });
     } catch (err) {
       console.error('[Cambium] Failed to sense image mood:', err);
       this.onError?.('Could not read image file');

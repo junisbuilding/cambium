@@ -805,7 +805,7 @@ body {
   transition: width 180ms ease;
 }
 
-/* Steer in progress. Only opacity/transform animate, so it keeps moving while CPU inference
+/* Model work in progress. Only opacity/transform animate, so it keeps moving while CPU inference
    blocks the main thread. The delayed reveal keeps fast machines from flashing it. */
 .prompt-shell[data-busy='true']::after {
   content: '';

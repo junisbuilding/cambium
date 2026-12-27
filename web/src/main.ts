@@ -530,6 +530,41 @@ function mountApp(): void {
     return diff;
   };
 
+  // Model work still running, each entry saying whether its result can still apply. The busy
+  // bar is up while any can, so a superseded or cancelled steer stops counting at once.
+  const pendingWork = new Set<() => boolean>();
+  const syncBusyBar = () => {
+    if ([...pendingWork].some((canApply) => canApply())) promptForm.dataset.busy = 'true';
+    else delete promptForm.dataset.busy;
+  };
+  // Every slow model-driven update runs inside `whileBusy` and awaits `nextPaint` before
+  // touching a model: CPU inference blocks the main thread, so the bar has to paint first.
+  const whileBusy = async <T>(task: () => Promise<T>, canApply = () => true): Promise<T> => {
+    pendingWork.add(canApply);
+    syncBusyBar();
+    try {
+      return await task();
+    } finally {
+      pendingWork.delete(canApply);
+      syncBusyBar();
+    }
+  };
+  // (`withResolvers` is not in our ES2022 lib.)
+  const nextPaint = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+
+  /** A steer applies unless a later steer or a direct choice of look supersedes it. */
+  const runSteer = (task: (superseded: () => boolean) => Promise<void>) => {
+    const seq = ++inferSeq;
+    const superseded = () => seq !== inferSeq;
+    return whileBusy(() => task(superseded), () => !superseded());
+  };
+
+  // Presets, history, the polarity toggle and token sliders win over a steer still computing.
+  const cancelPendingSteer = () => {
+    inferSeq++;
+    syncBusyBar();
+  };
+
   const renderRings = () => {
     ringsBar.innerHTML = '';
     const lbl = document.createElement('span');
@@ -549,6 +584,7 @@ function mountApp(): void {
         dot.setAttribute('aria-current', 'true');
       }
       dot.addEventListener('click', () => {
+        cancelPendingSteer();
         const before = cloneGenome(settledTargetGenome);
         activeRingId = ring.id;
         lastPrompt = ring.label;
@@ -591,6 +627,7 @@ function mountApp(): void {
     respectManualPolarity = false,
     anchorEl?: HTMLElement | null
   ) => {
+    cancelPendingSteer();
     const before = cloneGenome(settledTargetGenome);
     activeAnchorIdx = GOLDEN_ANCHORS.findIndex((a) => a.id === anchor.id);
     const target = cloneGenome(anchor.genome);
@@ -630,18 +667,12 @@ function mountApp(): void {
     const clean = text.trim();
     if (!clean) return;
 
-    const mySeq = ++inferSeq;
-    try {
-      await applySteer(clean, mySeq, isReroll, anchorEl);
-    } finally {
-      // A newer steer owns the indicator until it settles.
-      if (mySeq === inferSeq) delete promptForm.dataset.busy;
-    }
+    await runSteer((superseded) => applySteer(clean, superseded, isReroll, anchorEl));
   };
 
   const applySteer = async (
     clean: string,
-    mySeq: number,
+    superseded: () => boolean,
     isReroll: boolean,
     anchorEl?: HTMLElement | null
   ) => {
@@ -669,14 +700,8 @@ function mountApp(): void {
     }
     inspector.setActiveAnchor(null);
 
-    // The pre-load heuristic fallback is instant; only model inference needs the indicator.
-    if (neuralEngine) {
-      promptForm.dataset.busy = 'true';
-      // CPU inference blocks the main thread, so let the indicator paint first.
-      // (`withResolvers` is not in our ES2022 lib.)
-      await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
-      if (mySeq !== inferSeq) return;
-    }
+    await nextPaint();
+    if (superseded()) return;
 
     // Reroll directly in shared 384-dim space if the active state came from CambiumVision!
     if (isReroll && lastImageEmbedding && lastImageMood && neuralEngine) {
@@ -695,7 +720,7 @@ function mountApp(): void {
     if (neuralEngine) {
       try {
         const res = await neuralEngine.evolve(clean, base, undefined, isReroll ? 0.95 : 0.55);
-        if (mySeq !== inferSeq) return;
+        if (superseded()) return;
         lastTokens = res.tokens;
         lastLatencyMs = res.latencyMs;
         lastBackend = res.backend;
@@ -760,6 +785,7 @@ function mountApp(): void {
         console.error('[Cambium] Model inference error, using fallback:', err);
       }
     }
+    if (superseded()) return;
 
     const preview = interpretPromptPreview(clean, base, variationCounter);
     const diff = commitTransition(base, preview.genome, ringLabel, null, anchorEl);
@@ -774,6 +800,7 @@ function mountApp(): void {
       stretchtext.applySalience(salience.observePassive('preset-browse', 'design', 'Explored visual presets', 0.08, 3), false);
     },
     onManualGenomeEdit: (edited) => {
+      cancelPendingSteer();
       activeViewTransition?.skipTransition();
       currentStateLabel = 'Custom';
       activeStateLabel.textContent = 'Custom';
@@ -910,6 +937,7 @@ function mountApp(): void {
   });
 
   const flipPolarity = () => {
+    cancelPendingSteer();
     const cur = cloneGenome(settledTargetGenome);
     const next = cloneGenome(cur);
     const goDark = cur.polarity > 0.5;
@@ -952,8 +980,9 @@ function mountApp(): void {
     overlayEl: moodDropOverlay,
     dockPickBtn: moodPickBtn,
     fileInput: moodFileInput,
+    runSteer,
     onMoodSensed: (payload, anchorEl) => {
-      void (async () => {
+      void runSteer(async (superseded) => {
         const before = cloneGenome(settledTargetGenome);
         manualPolarityOverride = null;
         lastPrompt = payload.label;
@@ -964,13 +993,16 @@ function mountApp(): void {
         let finalPayload = payload;
         let gate: Float32Array | null = null;
         lastImageEmbedding = null;
-        lastImageMood = payload;
 
         // Option B Hybrid: int4 DeiT-Tiny -> shared 384-dim space -> CambiumFlowModel + OKLCH Color Anchor
+        await nextPaint();
+        if (superseded()) return;
+
         if (visionEngine && neuralEngine && payload.visionRgb128) {
           try {
             const t0 = performance.now();
             const vis = await visionEngine.encodeRgbU8(payload.visionRgb128);
+            if (superseded()) return;
             const flowRes = neuralEngine.evolveFromEmbedding(vis.embedding, before, undefined, 0.45);
             const totalMs = payload.latencyMs + (performance.now() - t0);
             const fused = fuseVisionWithColorAnchor(flowRes.genome, payload, totalMs);
@@ -983,6 +1015,9 @@ function mountApp(): void {
             console.warn('[CambiumVision] Falling back to perceptual mood heuristic:', err);
           }
         }
+        if (superseded()) return;
+        // Only an image that actually applies becomes the current mood.
+        lastImageMood = payload;
 
         const msText = finalPayload.latencyMs < 1 ? '<1 ms' : `${Math.round(finalPayload.latencyMs)} ms`;
         activeStateLabel.textContent = finalPayload.label;
@@ -999,7 +1034,7 @@ function mountApp(): void {
           false,
           anchorEl ? anchorEl.getBoundingClientRect().top : undefined
         );
-      })();
+      });
     },
     onError: (msg) => {
       statusDetail.textContent = msg;
