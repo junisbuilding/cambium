@@ -20,6 +20,8 @@ export interface ModelPanelTelemetry {
   latencyMs: number | null;
   backend: 'webgpu' | 'cpu' | 'preview';
   ready: boolean;
+  textEncoderLabel?: string;
+  flowHeadLabel?: string;
 }
 
 interface SliderDef {
@@ -267,12 +269,15 @@ export class InspectorController {
       ? `${movedCount}/${GENOME_DIM} changed · ${GENOME_DIM - movedCount} held steady`
       : 'Submit a prompt or nudge to see live gating';
 
+    const textEncStr = data.textEncoderLabel ?? 'all-MiniLM-L6-v2 + attn readout';
+    const flowHeadStr = data.flowHeadLabel ?? '1.62M · 12-step flow';
+
     this.modelBody.innerHTML = `
       <div class="metrics-grid">
         <div class="metric-box">Runtime<strong>${runtimeStr}</strong></div>
         <div class="metric-box">Last Inference<strong>${latencyStr}</strong></div>
-        <div class="metric-box">Text Encoder<strong>all-MiniLM-L6-v2 + attn readout</strong></div>
-        <div class="metric-box">Decision Head<strong>1.56M · 12-step flow</strong></div>
+        <div class="metric-box">Text Encoder<strong>${escapeHtml(textEncStr)}</strong></div>
+        <div class="metric-box">Decision Head<strong>${escapeHtml(flowHeadStr)}</strong></div>
       </div>
 
       <p class="model-blurb">

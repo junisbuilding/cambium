@@ -6,6 +6,13 @@ import '@fontsource-variable/recursive/full.css';
 import './styles.css';
 
 import { GOLDEN_ANCHORS, GoldenAnchor } from './engine/anchors';
+import {
+  DialectMatch,
+  PersonalDialectStore,
+  decodeDialectFromHash,
+  encodeDialectForHash,
+  extractSparseDelta,
+} from './engine/dialect';
 import { CambiumGenome, cloneGenome } from './engine/genome';
 import { interpretPromptPreview } from './engine/heuristicNudger';
 import { ImageMoodResult, fuseVisionWithColorAnchor } from './engine/imageMood';
@@ -15,6 +22,7 @@ import { GenomeSpringEngine } from './engine/spring';
 import { CambiumInferenceEngine } from './ml/inference';
 import { CambiumVisionEngine } from './ml/visionEngine';
 import { WordPieceToken } from './ml/wordpiece';
+import { DialectPanelController, PendingDialectTeach } from './ui/dialectPanel';
 import { flyPromptCue } from './ui/flightCue';
 import { InspectorController } from './ui/inspector';
 import {
@@ -117,6 +125,7 @@ function mountApp(): void {
               <div class="nudge-row" id="nudge-row" aria-label="Quick nudges"></div>
             </div>
             <div class="specimen-mood-strip" id="specimen-mood-strip" data-active="false" aria-label="Sensed image mood"></div>
+            <div class="specimen-dialect-bar" id="specimen-dialect-bar" data-mode="hidden" aria-live="polite"></div>
             <div class="shift-panel" id="shift-panel" aria-label="Changes from previous state"></div>
           </section>
         </div>
@@ -161,17 +170,18 @@ function mountApp(): void {
             <div class="thesis-meta">
               <span class="thesis-num">03</span>
               <span class="thesis-rule" aria-hidden="true"></span>
-              <span>Next direction</span>
+              <span>Live now</span>
             </div>
             <h2 class="thesis-heading">Self-improving models.</h2>
             <p class="thesis-body">
               Because the decision head is small enough to train in about a minute, the next step is
               letting a reader
-              <button type="button" class="st-trigger" data-st-id="dialect-design" data-track="design" aria-expanded="false"><span class="lex-phrase" data-balanced="nudge the model itself" data-design="teach the system your design vocabulary" data-ml="steer a personal layer on top of the model">nudge the model itself</span></button><span class="st-body" data-st-body="dialect-design" data-open="false"> (type <button type="button" class="inline-prompt" data-run-prompt="editorial" title="Run prompt: editorial">“editorial”</button>, dial back the corner radius or title weight in <button type="button" class="inline-prompt" data-open-inspector="genome" title="Open Tokens (33)">the Inspector</button>, and save that preference so future prompts like <button type="button" class="inline-prompt" data-run-prompt="magazine" title="Run prompt: magazine">“magazine”</button> or <button type="button" class="inline-prompt" data-run-prompt="monograph" title="Run prompt: monograph">“monograph”</button> already lean toward your personal taste)</span>
+              <button type="button" class="st-trigger" data-st-id="dialect-design" data-track="design" aria-expanded="false"><span class="lex-phrase" data-balanced="nudge the model itself" data-design="teach the system your design vocabulary" data-ml="steer a personal fast-weight layer on top of the model">nudge the model itself</span></button><span class="st-body" data-st-body="dialect-design" data-open="false"> (type <button type="button" class="inline-prompt" data-run-prompt="editorial" title="Run prompt: editorial">“editorial”</button>, dial back the corner radius or title weight in <button type="button" class="inline-prompt" data-open-inspector="genome" title="Open Tokens (33)">the Inspector</button>, and click Remember so future prompts like <button type="button" class="inline-prompt" data-run-prompt="magazine" title="Run prompt: magazine">“magazine”</button> or <button type="button" class="inline-prompt" data-run-prompt="monograph" title="Run prompt: monograph">“monograph”</button> already lean toward your personal taste)</span>
               rather than settling for fixed weights. Keeping the base model frozen and adapting
-              <button type="button" class="st-trigger" data-st-id="adapter-ml" data-track="ml" aria-expanded="false">a tiny personal layer in-browser</button><span class="st-body" data-st-body="adapter-ml" data-open="false"> (keeping the base model fixed while layering a tiny personal memory on top—matching nearby prompts in embedding space or fitting a lightweight adapter right in the browser—so edits apply instantly, stay undoable, never break unrelated styles, and export as a small shareable file)</span>
-              would turn a shared prototype into a visual dialect that evolves alongside its author.
+              <button type="button" class="st-trigger" data-st-id="adapter-ml" data-track="ml" aria-expanded="false">a tiny personal layer in-browser</button><span class="st-body" data-st-body="adapter-ml" data-open="false"> (keeping the base model fixed while updating a tiny 31×384 fast-weight matrix via the Gated Delta Rule M ← M(I − kkᵀ) + Δz·kᵀ right in your browser—so edits erase old conflicts cleanly, transfer to nearby prompts, stay undoable, never spill onto unrelated styles, and export as a shareable link)</span>
+              turns a shared prototype into a visual dialect that evolves alongside its author.
             </p>
+            <section class="dialect-panel" id="dialect-panel" aria-label="Personal dialect memory"></section>
           </article>
         </section>
       </main>
@@ -241,7 +251,9 @@ function mountApp(): void {
   const moodFileInput = document.getElementById('mood-file-input') as HTMLInputElement;
   const moodDropOverlay = document.getElementById('mood-drop-overlay')!;
   const specimenMoodStrip = document.getElementById('specimen-mood-strip')!;
+  const specimenDialectBar = document.getElementById('specimen-dialect-bar')!;
   const moodLabCard = document.getElementById('mood-lab-card')!;
+  const dialectPanelEl = document.getElementById('dialect-panel')!;
   const rerollBtn = document.getElementById('reroll-btn') as HTMLButtonElement;
   const cycleAnchorBtn = document.getElementById('cycle-anchor-btn') as HTMLButtonElement;
   const resetAnchorBtn = document.getElementById('reset-anchor-btn') as HTMLButtonElement;
@@ -285,6 +297,35 @@ function mountApp(): void {
   let inspector!: InspectorController;
   let shiftViz!: ShiftVizController;
   let moodDrop!: MoodDropController;
+  let dialectPanel!: DialectPanelController;
+
+  const dialectStore = new PersonalDialectStore();
+  let lastDialectContext: {
+    prompt: string;
+    embedding: Float32Array;
+    rawModelGenome: CambiumGenome;
+  } | null = null;
+  let lastPromptEmbedding: Float32Array | null = null;
+  let activeDialectMatches: DialectMatch[] = [];
+  let lastRawBaseForCompare: CambiumGenome | null = null;
+  let pendingTeach: PendingDialectTeach | null = null;
+  let pendingDismissed = false;
+  let justSavedPrompt: string | null = null;
+
+  // Load any shared dialect encoded in the URL hash (#dialect=...)
+  if (typeof window !== 'undefined' && window.location.hash.includes('dialect=')) {
+    try {
+      const m = window.location.hash.match(/dialect=([A-Za-z0-9_-]+)/);
+      if (m && m[1]) {
+        const decoded = decodeDialectFromHash(m[1]);
+        if (decoded.length > 0) {
+          dialectStore.importSerialized(decoded, false);
+        }
+      }
+    } catch {
+      // ignore malformed shared hash
+    }
+  }
 
   const supportsViewTransition =
     typeof document !== 'undefined' &&
@@ -327,6 +368,55 @@ function mountApp(): void {
     }
   });
 
+  const refreshDialectUi = () => {
+    dialectPanel?.render({
+      rules: dialectStore.getRules(),
+      memoryStats: dialectStore.getMemoryStats(),
+      pendingTeach,
+      activeMatches: activeDialectMatches,
+      activePrompt: lastPrompt,
+      ruleScores: dialectStore.scoreAll(lastPromptEmbedding),
+      justSavedPrompt,
+      lensMode: currentLensMode,
+      modelReady: neuralEngine !== null,
+    });
+  };
+
+  const evaluatePendingTeach = (editedGenome: CambiumGenome) => {
+    if (!lastDialectContext || pendingDismissed) {
+      pendingTeach = null;
+      refreshDialectUi();
+      return;
+    }
+    const { summary, count } = extractSparseDelta(lastDialectContext.rawModelGenome, editedGenome);
+    if (count > 0) {
+      justSavedPrompt = null;
+      pendingTeach = {
+        prompt: lastDialectContext.prompt,
+        summary,
+        changedCount: count,
+      };
+    } else {
+      pendingTeach = null;
+    }
+    refreshDialectUi();
+  };
+
+  const reapplyDialectToActive = () => {
+    if (!lastDialectContext) {
+      activeDialectMatches = [];
+      refreshDialectUi();
+      return;
+    }
+    const before = cloneGenome(settledTargetGenome);
+    const applied = dialectStore.apply(lastDialectContext.rawModelGenome, lastDialectContext.embedding);
+    activeDialectMatches = applied.matches;
+    lastRawBaseForCompare = applied.matches.length > 0 ? cloneGenome(lastDialectContext.rawModelGenome) : null;
+    pendingTeach = null;
+    commitTransition(before, applied.genome, lastDialectContext.prompt, lastGate);
+    refreshDialectUi();
+  };
+
   const refreshLensFigure = (mode?: EffectiveLensMode) => {
     if (mode) currentLensMode = mode;
     const telemetry = buildTelemetry();
@@ -338,7 +428,10 @@ function mountApp(): void {
       latencyMs: telemetry.latencyMs,
       backend: telemetry.backend,
       ready: neuralEngine !== null,
+      textEncoderLabel: neuralEngine?.textEncoderLabel,
+      flowHeadLabel: neuralEngine?.flowHeadLabel,
     });
+    refreshDialectUi();
   };
 
   const stretchtext = new StretchtextController(manifestoWrap, lensBar, salience, {
@@ -512,6 +605,11 @@ function mountApp(): void {
     variationCounter = 0;
     lastImageMood = null;
     lastImageEmbedding = null;
+    lastDialectContext = null;
+    activeDialectMatches = [];
+    lastRawBaseForCompare = null;
+    pendingTeach = null;
+    justSavedPrompt = null;
     const label =
       respectManualPolarity && manualPolarityOverride !== null
         ? `${anchor.name} (${manualPolarityOverride ? 'Dark' : 'Light'})`
@@ -585,12 +683,55 @@ function mountApp(): void {
         if (res.gate[0] > 0.35) {
           manualPolarityOverride = null;
         }
-        const diff = commitTransition(base, res.genome, ringLabel, res.gate, anchorEl);
+
+        const isQuickNudge = QUICK_NUDGES.includes(clean.toLowerCase());
+        let activeGateCount = 0;
+        for (let i = 0; i < res.gate.length; i++) {
+          if (res.gate[i] > 0.35) activeGateCount++;
+        }
+        const isBroadMood = !isQuickNudge && activeGateCount >= Math.round(res.gate.length * 0.45);
+
+        let targetGenome = res.genome;
+        if (isBroadMood || isReroll) {
+          const rawModelGenome = cloneGenome(res.genome);
+          lastDialectContext = {
+            prompt: clean,
+            embedding: res.embedding,
+            rawModelGenome,
+          };
+          lastPromptEmbedding = res.embedding;
+          pendingTeach = null;
+          pendingDismissed = false;
+          justSavedPrompt = null;
+
+          const applied = dialectStore.apply(rawModelGenome, res.embedding);
+          targetGenome = applied.genome;
+          activeDialectMatches = applied.matches;
+          lastRawBaseForCompare = applied.matches.length > 0 ? rawModelGenome : null;
+        } else {
+          // Stateful nudge (e.g. "sharper", "warmer") refines the current prompt -> offer Remember!
+          lastPromptEmbedding = res.embedding;
+          activeDialectMatches = [];
+          lastRawBaseForCompare = null;
+          pendingDismissed = false;
+        }
+
+        const diff = commitTransition(base, targetGenome, ringLabel, res.gate, anchorEl);
         const topLabels = diff.topShifts.slice(0, 3).map((s) => s.label);
-        statusDetail.textContent = topLabels.length > 0 ? topLabels.join(', ') : 'Minimal change';
+        statusDetail.textContent =
+          activeDialectMatches.length > 0
+            ? `Dialect · ${topLabels.length > 0 ? topLabels.join(', ') : 'Applied personal taste'}`
+            : topLabels.length > 0
+              ? topLabels.join(', ')
+              : 'Minimal change';
         const backendTag = res.backend === 'webgpu' ? 'local GPU' : 'local CPU';
         engineBadgeText.textContent = `${Math.round(res.latencyMs)} ms · ${backendTag}`;
-        pushRing(ringLabel, res.genome);
+        pushRing(ringLabel, targetGenome);
+        if (!isBroadMood && !isReroll) {
+          evaluatePendingTeach(targetGenome);
+        } else {
+          refreshDialectUi();
+        }
         return;
       } catch (err) {
         console.error('[Cambium] Model inference error, using fallback:', err);
@@ -621,6 +762,8 @@ function mountApp(): void {
       shiftViz.setTransition(prevTransitionGenome, settledTargetGenome);
       refreshLensFigure();
       spring.setImmediate(settledTargetGenome);
+      pendingDismissed = false;
+      evaluatePendingTeach(settledTargetGenome);
       if (!sliderSignaled) {
         sliderSignaled = true;
         stretchtext.applySalience(salience.observeToolInteraction('slider'), false);
@@ -758,6 +901,8 @@ function mountApp(): void {
     inspector.setActiveAnchor(null);
     commitTransition(cur, next, label, null);
     pushRing(label, next);
+    pendingDismissed = false;
+    evaluatePendingTeach(next);
     stretchtext.applySalience(salience.observePassive('polarity-toggle', 'design', 'Tested light/dark polarity', 0.08, 1), false);
   };
 
@@ -838,12 +983,94 @@ function mountApp(): void {
     },
   });
 
+  dialectPanel = new DialectPanelController(dialectPanelEl, specimenDialectBar, {
+    onSavePending: () => {
+      if (!lastDialectContext) return;
+      const { delta, summary, count } = extractSparseDelta(
+        lastDialectContext.rawModelGenome,
+        settledTargetGenome
+      );
+      if (count === 0) return;
+      dialectStore.upsertRule(
+        lastDialectContext.prompt,
+        lastDialectContext.embedding,
+        delta,
+        summary
+      );
+      justSavedPrompt = lastDialectContext.prompt;
+      pendingTeach = null;
+      pendingDismissed = false;
+      const applied = dialectStore.apply(
+        lastDialectContext.rawModelGenome,
+        lastDialectContext.embedding
+      );
+      activeDialectMatches = applied.matches;
+      lastRawBaseForCompare = cloneGenome(lastDialectContext.rawModelGenome);
+      refreshDialectUi();
+      stretchtext.applySalience(
+        salience.observeAction('ml', 'Taught personal dialect fast-weight rule', 0.16),
+        false
+      );
+    },
+    onDismissPending: () => {
+      pendingTeach = null;
+      pendingDismissed = true;
+      refreshDialectUi();
+    },
+    onToggleRule: (id) => {
+      dialectStore.toggleRule(id);
+      reapplyDialectToActive();
+    },
+    onRemoveRule: (id) => {
+      dialectStore.removeRule(id);
+      reapplyDialectToActive();
+    },
+    onClearAll: () => {
+      dialectStore.clearAll();
+      justSavedPrompt = null;
+      reapplyDialectToActive();
+    },
+    onRunPrompt: (promptText, anchorEl) => {
+      void submitPrompt(promptText, false, anchorEl);
+    },
+    onCompareBaseStart: () => {
+      if (!lastRawBaseForCompare) return;
+      activeViewTransition?.skipTransition();
+      applyThemeDom(lastRawBaseForCompare);
+      shiftViz.updateLiveFrame(lastRawBaseForCompare);
+    },
+    onCompareBaseEnd: () => {
+      applyThemeDom(settledTargetGenome);
+      shiftViz.updateLiveFrame(settledTargetGenome);
+    },
+    onShareLink: async () => {
+      const encoded = encodeDialectForHash(dialectStore.getRules());
+      const url = `${window.location.origin}${window.location.pathname}#dialect=${encoded}`;
+      window.history.replaceState(null, '', `#dialect=${encoded}`);
+      try {
+        await navigator.clipboard.writeText(url);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    onCopyJson: async () => {
+      try {
+        await navigator.clipboard.writeText(dialectStore.toExportJson());
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  });
+
   applyThemeDom(initialAnchor.genome);
   spring.setImmediate(initialAnchor.genome);
   inspector.setPreviousGenome(initialAnchor.genome);
   inspector.setActiveAnchor(initialAnchor.id);
   shiftViz.setTransition(initialAnchor.genome, initialAnchor.genome);
   refreshLensFigure();
+  refreshDialectUi();
   pushRing(initialAnchor.name, initialAnchor.genome);
 
   void CambiumInferenceEngine.load('/models', (frac, msg) => {
@@ -854,10 +1081,12 @@ function mountApp(): void {
       neuralEngine = engine;
       lastBackend = engine.backend;
       lastTokens = engine.tokenize(lastPrompt);
+      dialectStore.hydrateEmbeddings((p) => engine.encodePrompt(p));
       dockProgress.dataset.done = 'true';
       engineBadgeText.textContent =
         engine.backend === 'webgpu' ? 'Local GPU ready' : 'Local CPU ready';
       refreshLensFigure();
+      refreshDialectUi();
       window.__cambiumVerifyParity = () => engine.verifyBrowserParity('/models');
       // Quietly lazy-load CambiumVision (~3.4 MiB int4 DeiT-Tiny) in background without blocking text ready
       void CambiumVisionEngine.load('/models')

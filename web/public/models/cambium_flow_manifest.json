@@ -2,385 +2,331 @@
   "meta": {
     "emb_dim": 384,
     "genome_dim": 33,
-    "cond_dim": 280,
-    "flow_dim": 384,
+    "cond_dim": 192,
+    "flow_dim": 256,
     "time_dim": 32,
-    "num_blocks": 4,
-    "binFile": "cambium_flow_f16.bin",
-    "quant": "f16_w",
+    "num_blocks": 1,
+    "num_passes": 3,
+    "time_film": true,
+    "binFile": "cambium_flow_int8.bin",
+    "quant": "i8_row",
     "defaultSteps": 12,
     "gateSharpness": 1.5,
     "defaultGuidanceScale": 1.6,
-    "valMetrics": {},
-    "contentHash": "f2e99251f16d"
+    "valMetrics": {
+      "val_gate_acc": 0.9989,
+      "val_abs_mae": 0.1087,
+      "val_nudge_target_mae": 0.1435,
+      "val_nudge_preserve_mae": 0.00017
+    },
+    "contentHash": "99ddb60e2b07"
   },
-  "byteLength": 3254728,
+  "byteLength": 405904,
   "tensors": {
-    "cond_fc1.weight": {
-      "dtype": "f16",
+    "cond_fc1.weight.q": {
+      "dtype": "i8",
       "shape": [
-        280,
+        192,
         417
       ],
       "byteOffset": 0,
-      "byteLength": 233520
+      "byteLength": 80064
+    },
+    "cond_fc1.weight.scale": {
+      "dtype": "f32",
+      "shape": [
+        192
+      ],
+      "byteOffset": 80064,
+      "byteLength": 768
     },
     "cond_fc1.bias": {
       "dtype": "f32",
       "shape": [
-        280
+        192
       ],
-      "byteOffset": 233520,
-      "byteLength": 1120
+      "byteOffset": 80832,
+      "byteLength": 768
     },
     "cond_norm1.weight": {
       "dtype": "f32",
       "shape": [
-        280
+        192
       ],
-      "byteOffset": 234640,
-      "byteLength": 1120
+      "byteOffset": 81600,
+      "byteLength": 768
     },
     "cond_norm1.bias": {
       "dtype": "f32",
       "shape": [
-        280
+        192
       ],
-      "byteOffset": 235760,
-      "byteLength": 1120
+      "byteOffset": 82368,
+      "byteLength": 768
     },
-    "cond_fc2.weight": {
-      "dtype": "f16",
+    "cond_fc2.weight.q": {
+      "dtype": "i8",
       "shape": [
-        280,
-        280
+        192,
+        192
       ],
-      "byteOffset": 236880,
-      "byteLength": 156800
+      "byteOffset": 83136,
+      "byteLength": 36864
+    },
+    "cond_fc2.weight.scale": {
+      "dtype": "f32",
+      "shape": [
+        192
+      ],
+      "byteOffset": 120000,
+      "byteLength": 768
     },
     "cond_fc2.bias": {
       "dtype": "f32",
       "shape": [
-        280
+        192
       ],
-      "byteOffset": 393680,
-      "byteLength": 1120
+      "byteOffset": 120768,
+      "byteLength": 768
     },
     "cond_norm2.weight": {
       "dtype": "f32",
       "shape": [
-        280
+        192
       ],
-      "byteOffset": 394800,
-      "byteLength": 1120
+      "byteOffset": 121536,
+      "byteLength": 768
     },
     "cond_norm2.bias": {
       "dtype": "f32",
       "shape": [
-        280
+        192
       ],
-      "byteOffset": 395920,
-      "byteLength": 1120
+      "byteOffset": 122304,
+      "byteLength": 768
     },
-    "gate_fc1.weight": {
-      "dtype": "f16",
+    "gate_fc1.weight.q": {
+      "dtype": "i8",
       "shape": [
-        280,
-        280
+        192,
+        192
       ],
-      "byteOffset": 397040,
-      "byteLength": 156800
+      "byteOffset": 123072,
+      "byteLength": 36864
+    },
+    "gate_fc1.weight.scale": {
+      "dtype": "f32",
+      "shape": [
+        192
+      ],
+      "byteOffset": 159936,
+      "byteLength": 768
     },
     "gate_fc1.bias": {
       "dtype": "f32",
       "shape": [
-        280
+        192
       ],
-      "byteOffset": 553840,
-      "byteLength": 1120
+      "byteOffset": 160704,
+      "byteLength": 768
     },
     "gate_norm.weight": {
       "dtype": "f32",
       "shape": [
-        280
+        192
       ],
-      "byteOffset": 554960,
-      "byteLength": 1120
+      "byteOffset": 161472,
+      "byteLength": 768
     },
     "gate_norm.bias": {
       "dtype": "f32",
       "shape": [
-        280
+        192
       ],
-      "byteOffset": 556080,
-      "byteLength": 1120
+      "byteOffset": 162240,
+      "byteLength": 768
     },
-    "gate_out.weight": {
-      "dtype": "f16",
+    "gate_out.weight.q": {
+      "dtype": "i8",
       "shape": [
         33,
-        280
+        192
       ],
-      "byteOffset": 557200,
-      "byteLength": 18480
+      "byteOffset": 163008,
+      "byteLength": 6336
+    },
+    "gate_out.weight.scale": {
+      "dtype": "f32",
+      "shape": [
+        33
+      ],
+      "byteOffset": 169344,
+      "byteLength": 132
     },
     "gate_out.bias": {
       "dtype": "f32",
       "shape": [
         33
       ],
-      "byteOffset": 575680,
+      "byteOffset": 169476,
       "byteLength": 132
     },
-    "flow_in.weight": {
-      "dtype": "f16",
+    "flow_in.weight.q": {
+      "dtype": "i8",
       "shape": [
-        384,
-        345
+        256,
+        257
       ],
-      "byteOffset": 575812,
-      "byteLength": 264960
+      "byteOffset": 169608,
+      "byteLength": 65792
+    },
+    "flow_in.weight.scale": {
+      "dtype": "f32",
+      "shape": [
+        256
+      ],
+      "byteOffset": 235400,
+      "byteLength": 1024
     },
     "flow_in.bias": {
       "dtype": "f32",
       "shape": [
-        384
+        256
       ],
-      "byteOffset": 840772,
-      "byteLength": 1536
+      "byteOffset": 236424,
+      "byteLength": 1024
     },
     "blocks.0.norm.weight": {
       "dtype": "f32",
       "shape": [
-        384
+        256
       ],
-      "byteOffset": 842308,
-      "byteLength": 1536
+      "byteOffset": 237448,
+      "byteLength": 1024
     },
     "blocks.0.norm.bias": {
       "dtype": "f32",
       "shape": [
-        384
+        256
       ],
-      "byteOffset": 843844,
-      "byteLength": 1536
+      "byteOffset": 238472,
+      "byteLength": 1024
     },
-    "blocks.0.fc1.weight": {
-      "dtype": "f16",
+    "blocks.0.fc1.weight.q": {
+      "dtype": "i8",
       "shape": [
-        384,
-        384
+        256,
+        256
       ],
-      "byteOffset": 845380,
-      "byteLength": 294912
+      "byteOffset": 239496,
+      "byteLength": 65536
+    },
+    "blocks.0.fc1.weight.scale": {
+      "dtype": "f32",
+      "shape": [
+        256
+      ],
+      "byteOffset": 305032,
+      "byteLength": 1024
     },
     "blocks.0.fc1.bias": {
       "dtype": "f32",
       "shape": [
-        384
+        256
       ],
-      "byteOffset": 1140292,
-      "byteLength": 1536
+      "byteOffset": 306056,
+      "byteLength": 1024
     },
-    "blocks.0.fc2.weight": {
-      "dtype": "f16",
+    "blocks.0.fc2.weight.q": {
+      "dtype": "i8",
       "shape": [
-        384,
-        384
+        256,
+        256
       ],
-      "byteOffset": 1141828,
-      "byteLength": 294912
+      "byteOffset": 307080,
+      "byteLength": 65536
+    },
+    "blocks.0.fc2.weight.scale": {
+      "dtype": "f32",
+      "shape": [
+        256
+      ],
+      "byteOffset": 372616,
+      "byteLength": 1024
     },
     "blocks.0.fc2.bias": {
       "dtype": "f32",
       "shape": [
-        384
+        256
       ],
-      "byteOffset": 1436740,
-      "byteLength": 1536
-    },
-    "blocks.1.norm.weight": {
-      "dtype": "f32",
-      "shape": [
-        384
-      ],
-      "byteOffset": 1438276,
-      "byteLength": 1536
-    },
-    "blocks.1.norm.bias": {
-      "dtype": "f32",
-      "shape": [
-        384
-      ],
-      "byteOffset": 1439812,
-      "byteLength": 1536
-    },
-    "blocks.1.fc1.weight": {
-      "dtype": "f16",
-      "shape": [
-        384,
-        384
-      ],
-      "byteOffset": 1441348,
-      "byteLength": 294912
-    },
-    "blocks.1.fc1.bias": {
-      "dtype": "f32",
-      "shape": [
-        384
-      ],
-      "byteOffset": 1736260,
-      "byteLength": 1536
-    },
-    "blocks.1.fc2.weight": {
-      "dtype": "f16",
-      "shape": [
-        384,
-        384
-      ],
-      "byteOffset": 1737796,
-      "byteLength": 294912
-    },
-    "blocks.1.fc2.bias": {
-      "dtype": "f32",
-      "shape": [
-        384
-      ],
-      "byteOffset": 2032708,
-      "byteLength": 1536
-    },
-    "blocks.2.norm.weight": {
-      "dtype": "f32",
-      "shape": [
-        384
-      ],
-      "byteOffset": 2034244,
-      "byteLength": 1536
-    },
-    "blocks.2.norm.bias": {
-      "dtype": "f32",
-      "shape": [
-        384
-      ],
-      "byteOffset": 2035780,
-      "byteLength": 1536
-    },
-    "blocks.2.fc1.weight": {
-      "dtype": "f16",
-      "shape": [
-        384,
-        384
-      ],
-      "byteOffset": 2037316,
-      "byteLength": 294912
-    },
-    "blocks.2.fc1.bias": {
-      "dtype": "f32",
-      "shape": [
-        384
-      ],
-      "byteOffset": 2332228,
-      "byteLength": 1536
-    },
-    "blocks.2.fc2.weight": {
-      "dtype": "f16",
-      "shape": [
-        384,
-        384
-      ],
-      "byteOffset": 2333764,
-      "byteLength": 294912
-    },
-    "blocks.2.fc2.bias": {
-      "dtype": "f32",
-      "shape": [
-        384
-      ],
-      "byteOffset": 2628676,
-      "byteLength": 1536
-    },
-    "blocks.3.norm.weight": {
-      "dtype": "f32",
-      "shape": [
-        384
-      ],
-      "byteOffset": 2630212,
-      "byteLength": 1536
-    },
-    "blocks.3.norm.bias": {
-      "dtype": "f32",
-      "shape": [
-        384
-      ],
-      "byteOffset": 2631748,
-      "byteLength": 1536
-    },
-    "blocks.3.fc1.weight": {
-      "dtype": "f16",
-      "shape": [
-        384,
-        384
-      ],
-      "byteOffset": 2633284,
-      "byteLength": 294912
-    },
-    "blocks.3.fc1.bias": {
-      "dtype": "f32",
-      "shape": [
-        384
-      ],
-      "byteOffset": 2928196,
-      "byteLength": 1536
-    },
-    "blocks.3.fc2.weight": {
-      "dtype": "f16",
-      "shape": [
-        384,
-        384
-      ],
-      "byteOffset": 2929732,
-      "byteLength": 294912
-    },
-    "blocks.3.fc2.bias": {
-      "dtype": "f32",
-      "shape": [
-        384
-      ],
-      "byteOffset": 3224644,
-      "byteLength": 1536
+      "byteOffset": 373640,
+      "byteLength": 1024
     },
     "flow_norm.weight": {
       "dtype": "f32",
       "shape": [
-        384
+        256
       ],
-      "byteOffset": 3226180,
-      "byteLength": 1536
+      "byteOffset": 374664,
+      "byteLength": 1024
     },
     "flow_norm.bias": {
       "dtype": "f32",
       "shape": [
-        384
+        256
       ],
-      "byteOffset": 3227716,
-      "byteLength": 1536
+      "byteOffset": 375688,
+      "byteLength": 1024
     },
-    "flow_out.weight": {
-      "dtype": "f16",
+    "flow_out.weight.q": {
+      "dtype": "i8",
       "shape": [
         33,
-        384
+        256
       ],
-      "byteOffset": 3229252,
-      "byteLength": 25344
+      "byteOffset": 376712,
+      "byteLength": 8448
+    },
+    "flow_out.weight.scale": {
+      "dtype": "f32",
+      "shape": [
+        33
+      ],
+      "byteOffset": 385160,
+      "byteLength": 132
     },
     "flow_out.bias": {
       "dtype": "f32",
       "shape": [
         33
       ],
-      "byteOffset": 3254596,
+      "byteOffset": 385292,
       "byteLength": 132
+    },
+    "time_film.weight.q": {
+      "dtype": "i8",
+      "shape": [
+        512,
+        32
+      ],
+      "byteOffset": 385424,
+      "byteLength": 16384
+    },
+    "time_film.weight.scale": {
+      "dtype": "f32",
+      "shape": [
+        512
+      ],
+      "byteOffset": 401808,
+      "byteLength": 2048
+    },
+    "time_film.bias": {
+      "dtype": "f32",
+      "shape": [
+        512
+      ],
+      "byteOffset": 403856,
+      "byteLength": 2048
     }
   }
 }

@@ -102,6 +102,8 @@ export class CambiumInferenceEngine {
   private mlProto: Float32Array;
   public readonly modelDim: number;
   public readonly backend: InferenceBackend;
+  public readonly textEncoderLabel: string;
+  public readonly flowHeadLabel: string;
 
   private constructor(
     assets: LoadedModelAssets,
@@ -112,6 +114,25 @@ export class CambiumInferenceEngine {
     this.cpu = new CpuCambiumEngine(assets);
     this.hasReadout = Boolean(assets.readoutManifest && assets.readoutBuffer);
     this.modelDim = assets.flowManifest.meta.genome_dim;
+    this.textEncoderLabel = this.hasReadout
+      ? 'all-MiniLM-L6-v2 + attn readout'
+      : 'all-MiniLM-L6-v2';
+
+    let flowParams = 0;
+    for (const [name, spec] of Object.entries(assets.flowManifest.tensors)) {
+      if (name.endsWith('.scale')) continue;
+      let prod = 1;
+      for (const d of spec.shape) prod *= d;
+      flowParams += prod;
+    }
+    const paramStr =
+      flowParams >= 1_000_000
+        ? `${(flowParams / 1_000_000).toFixed(2)}M`
+        : `${Math.round(flowParams / 1_000)}K`;
+    const fm = assets.flowManifest.meta;
+    const isTied = (fm.num_passes ?? fm.num_blocks) > fm.num_blocks;
+    const quantTag = fm.quant === 'i8_row' ? ' int8' : '';
+    this.flowHeadLabel = `${paramStr} · ${fm.defaultSteps}-step${isTied ? ' tied' : ''}${quantTag} flow`;
     this.designProto = this.cpu.encodeTokenIds(this.tokenizer.encode(DESIGN_PROTO_PROMPT));
     this.mlProto = this.cpu.encodeTokenIds(this.tokenizer.encode(ML_PROTO_PROMPT));
     this.backend = gpu ? 'webgpu' : 'cpu';
@@ -154,6 +175,10 @@ export class CambiumInferenceEngine {
 
   public tokenize(prompt: string): WordPieceToken[] {
     return this.tokenizer.encodeWithTokens(prompt);
+  }
+
+  public encodePrompt(prompt: string): Float32Array {
+    return this.cpu.encodeTokenIds(this.tokenizer.encode(prompt));
   }
 
   /**
