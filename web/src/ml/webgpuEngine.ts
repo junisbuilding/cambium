@@ -816,6 +816,12 @@ fn flow_misc(
 }
 `;
 
+export interface GpuInference {
+  zOut: Float32Array;
+  gate: Float32Array;
+  embedding: Float32Array;
+}
+
 /**
  * Custom zero-dependency WebGPU WGSL inference engine running both
  * quantized all-MiniLM-L6-v2 and CambiumFlowModel in a single GPU command buffer.
@@ -849,6 +855,9 @@ export class WebGpuCambiumEngine {
   private pFlowLinear: GPUComputePipeline;
   private pFlowLn: GPUComputePipeline;
   private pFlowMisc: GPUComputePipeline;
+
+  /** Settles when the latest queued inference does. */
+  private inferTail: Promise<unknown> = Promise.resolve();
 
   private uniformCpu = new ArrayBuffer(INITIAL_OP_SLOTS * UNIFORM_STRIDE_BYTES);
   private uniformU32 = new Uint32Array(this.uniformCpu);
@@ -1083,13 +1092,29 @@ export class WebGpuCambiumEngine {
     return spec.byteOffset;
   }
 
-  public async infer(
+  /**
+   * Inferences share the arena, uniform and readback buffers, so they run one at a time
+   * in call order. A failed run does not stall the queue.
+   */
+  public infer(
+    tokenIds: number[],
+    zCurr: Float32Array,
+    noise: Float32Array,
+    steps?: number,
+    guidanceScale?: number
+  ): Promise<GpuInference> {
+    const run = this.inferTail.then(() => this.runInfer(tokenIds, zCurr, noise, steps, guidanceScale));
+    this.inferTail = run.catch(() => {});
+    return run;
+  }
+
+  private async runInfer(
     tokenIds: number[],
     zCurr: Float32Array,
     noise: Float32Array,
     steps = this.fm.meta.defaultSteps,
     guidanceScale = this.fm.meta.defaultGuidanceScale ?? 1.0
-  ): Promise<{ zOut: Float32Array; gate: Float32Array; embedding: Float32Array }> {
+  ): Promise<GpuInference> {
     const { hiddenSize: H, numHeads: NH, intermediateSize: FFN, numLayers: NL, layerNormEps: BERT_EPS } =
       this.mm.meta;
     const { cond_dim, flow_dim, time_dim, num_blocks, num_passes = num_blocks, quant, gateSharpness } = this.fm.meta;
