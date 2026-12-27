@@ -13,6 +13,7 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader, Dataset
 
 from .flow_model import CambiumFlowModel
+from .optim import MP2SOptimizer, wsd_sqrt_lr_scale
 from .genome import GENOME_KEYS, KEY_TO_IDX, audit_vector_perceptual, unit_to_deg
 
 
@@ -312,7 +313,22 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--lr", type=float, default=1.2e-3)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--optimizer", choices=("mp2s", "adamw"), default="mp2s")
+    parser.add_argument("--cond-dim", type=int, default=256)
+    parser.add_argument("--flow-dim", type=int, default=384)
+    parser.add_argument("--num-blocks", type=int, help="Distinct residual blocks (default 4, or 1 with --tied-blocks)")
+    parser.add_argument("--flow-passes", type=int, help="Total block applications, cycling through distinct blocks")
+    parser.add_argument("--tied-blocks", action="store_true", help="Reuse blocks (default: one block, three passes)")
+    parser.add_argument("--time-film", action="store_true", help="Modulate normalized flow states with time")
     args = parser.parse_args()
+    if args.num_blocks is None:
+        args.num_blocks = 1 if args.tied_blocks else 4
+    if args.tied_blocks and args.flow_passes is None:
+        args.flow_passes = 3 * args.num_blocks
+    if min(args.cond_dim, args.flow_dim, args.num_blocks) < 1:
+        parser.error("Dimensions and block count must be positive")
+    if args.flow_passes is not None and args.flow_passes < args.num_blocks + int(args.tied_blocks):
+        parser.error("--flow-passes must cover all blocks and reuse at least one with --tied-blocks")
 
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
@@ -324,13 +340,24 @@ def main() -> None:
     val_ds = CambiumDataset(args.data_dir / "val.jsonl", prompt_to_emb)
     train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, drop_last=True)
 
-    model = CambiumFlowModel().to(device)
+    model = CambiumFlowModel(
+        cond_dim=args.cond_dim, flow_dim=args.flow_dim, num_blocks=args.num_blocks,
+        num_passes=args.flow_passes, time_film=args.time_film,
+    ).to(device)
     ema_model = copy.deepcopy(model).to(device)
     n_params = sum(p.numel() for p in model.parameters())
     print(f"CambiumFlowModel parameters: {n_params:,}")
 
-    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs, eta_min=1e-5)
+    total_steps = args.epochs * len(train_loader)
+    if args.optimizer == "mp2s":
+        optimizer = MP2SOptimizer(
+            model, lr_muon=0.004, lr_adam=args.lr, weight_decay=1e-4, precond_interval=40,
+        )
+        print(optimizer.summary_str())
+        scheduler = None
+    else:
+        optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
+        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs, eta_min=1e-5)
 
     best_score = float("inf")
     args.out_dir.mkdir(parents=True, exist_ok=True)
@@ -352,6 +379,9 @@ def main() -> None:
             loss, f_val, g_val = compute_loss(model, emb, z_curr, z_target, mask)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            if isinstance(optimizer, MP2SOptimizer):
+                step = (epoch - 1) * len(train_loader) + steps + 1
+                optimizer.set_lr_scale(wsd_sqrt_lr_scale(step, total_steps, warmup=total_steps // 20))
             optimizer.step()
 
             # EMA update
@@ -364,7 +394,8 @@ def main() -> None:
             gate_sum += g_val
             steps += 1
 
-        scheduler.step()
+        if scheduler is not None:
+            scheduler.step()
 
         if epoch == 1 or epoch % 10 == 0 or epoch == args.epochs:
             metrics = evaluate_validation(ema_model, val_ds, device)
@@ -382,6 +413,8 @@ def main() -> None:
                             "flow_dim": model.flow_dim,
                             "time_dim": model.time_dim,
                             "num_blocks": model.num_blocks,
+                            "num_passes": model.num_passes,
+                            "time_film": model.time_film is not None,
                         },
                         "metrics": metrics,
                         "epoch": epoch,

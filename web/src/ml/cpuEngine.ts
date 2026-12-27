@@ -207,13 +207,20 @@ export class CpuCambiumEngine {
     return cached;
   }
 
-  private getFlowWeight(name: string): Float32Array {
-    let cached = this.flowF32Cache.get(name);
-    if (!cached) {
-      cached = sliceF16AsF32(this.fb, this.fm, name);
-      this.flowF32Cache.set(name, cached);
+  private runFlowLinear(prefix: string, input: Float32Array, out: Float32Array): void {
+    const name = `${prefix}.weight`;
+    const bias = sliceF32(this.fb, this.fm, `${prefix}.bias`);
+    if (this.fm.meta.quant === 'i8_row') {
+      linearI8(input, 1, input.length, out.length, sliceI8(this.fb, this.fm, `${name}.q`),
+        sliceF32(this.fb, this.fm, `${name}.scale`), bias, out);
+      return;
     }
-    return cached;
+    let weight = this.flowF32Cache.get(name);
+    if (!weight) {
+      weight = sliceF16AsF32(this.fb, this.fm, name);
+      this.flowF32Cache.set(name, weight);
+    }
+    linearF32Vec(input, input.length, out.length, weight, bias, out);
   }
 
   private runMiniLinear(
@@ -393,8 +400,8 @@ export class CpuCambiumEngine {
     steps = this.fm.meta.defaultSteps,
     guidanceScale = this.fm.meta.defaultGuidanceScale ?? 1.0
   ): { zOut: Float32Array; gate: Float32Array } {
-    const { emb_dim, genome_dim, cond_dim, flow_dim, time_dim, num_blocks, gateSharpness } =
-      this.fm.meta;
+    const { emb_dim, genome_dim, cond_dim, flow_dim, time_dim, num_blocks,
+      num_passes = num_blocks, time_film, gateSharpness } = this.fm.meta;
     const LN_EPS = 1e-5;
     const useCfg = Math.abs(guidanceScale - 1.0) > 1e-4;
 
@@ -404,12 +411,12 @@ export class CpuCambiumEngine {
       condIn.set(zCurr, emb_dim);
 
       const cond1 = new Float32Array(cond_dim);
-      linearF32Vec(condIn, emb_dim + genome_dim, cond_dim, this.getFlowWeight('cond_fc1.weight'), sliceF32(this.fb, this.fm, 'cond_fc1.bias'), cond1);
+      this.runFlowLinear('cond_fc1', condIn, cond1);
       layerNormInPlace(cond1, 0, cond_dim, sliceF32(this.fb, this.fm, 'cond_norm1.weight'), sliceF32(this.fb, this.fm, 'cond_norm1.bias'), LN_EPS);
       for (let i = 0; i < cond_dim; i++) cond1[i] = silu(cond1[i]);
 
       const out = new Float32Array(cond_dim);
-      linearF32Vec(cond1, cond_dim, cond_dim, this.getFlowWeight('cond_fc2.weight'), sliceF32(this.fb, this.fm, 'cond_fc2.bias'), out);
+      this.runFlowLinear('cond_fc2', cond1, out);
       layerNormInPlace(out, 0, cond_dim, sliceF32(this.fb, this.fm, 'cond_norm2.weight'), sliceF32(this.fb, this.fm, 'cond_norm2.bias'), LN_EPS);
       for (let i = 0; i < cond_dim; i++) out[i] = silu(out[i]);
       return out;
@@ -421,12 +428,12 @@ export class CpuCambiumEngine {
 
     // 2. Preservation gate head (always conditioned on real prompt)
     const gHid = new Float32Array(cond_dim);
-    linearF32Vec(cond, cond_dim, cond_dim, this.getFlowWeight('gate_fc1.weight'), sliceF32(this.fb, this.fm, 'gate_fc1.bias'), gHid);
+    this.runFlowLinear('gate_fc1', cond, gHid);
     layerNormInPlace(gHid, 0, cond_dim, sliceF32(this.fb, this.fm, 'gate_norm.weight'), sliceF32(this.fb, this.fm, 'gate_norm.bias'), LN_EPS);
     for (let i = 0; i < cond_dim; i++) gHid[i] = silu(gHid[i]);
 
     const gLogits = new Float32Array(genome_dim);
-    linearF32Vec(gHid, cond_dim, genome_dim, this.getFlowWeight('gate_out.weight'), sliceF32(this.fb, this.fm, 'gate_out.bias'), gLogits);
+    this.runFlowLinear('gate_out', gHid, gLogits);
 
     const gate = new Float32Array(genome_dim);
     for (let i = 0; i < genome_dim; i++) {
@@ -445,33 +452,39 @@ export class CpuCambiumEngine {
     const velCond = new Float32Array(genome_dim);
     const velUncond = new Float32Array(genome_dim);
 
-    const evalVelocity = (condVec: Float32Array, timeEmb: Float32Array, outVel: Float32Array): void => {
-      flowInVec.set(x, 0);
-      flowInVec.set(timeEmb, genome_dim);
+    const film = time_film ? new Float32Array(2 * flow_dim) : null;
+    const evalVelocity = (condVec: Float32Array, outVel: Float32Array): void => {
       flowInVec.set(condVec, genome_dim + time_dim);
 
-      linearF32Vec(flowInVec, flowInVec.length, flow_dim, this.getFlowWeight('flow_in.weight'), sliceF32(this.fb, this.fm, 'flow_in.bias'), h);
+      this.runFlowLinear('flow_in', flowInVec, h);
       for (let i = 0; i < flow_dim; i++) h[i] = silu(h[i]);
 
-      for (let b = 0; b < num_blocks; b++) {
+      for (let pass = 0; pass < num_passes; pass++) {
+        const b = pass % num_blocks;
         tmp.set(h);
         layerNormInPlace(tmp, 0, flow_dim, sliceF32(this.fb, this.fm, `blocks.${b}.norm.weight`), sliceF32(this.fb, this.fm, `blocks.${b}.norm.bias`), LN_EPS);
-        linearF32Vec(tmp, flow_dim, flow_dim, this.getFlowWeight(`blocks.${b}.fc1.weight`), sliceF32(this.fb, this.fm, `blocks.${b}.fc1.bias`), tmp2);
+        if (film) {
+          for (let i = 0; i < flow_dim; i++) tmp[i] = tmp[i] * (1 + film[i]) + film[flow_dim + i];
+        }
+        this.runFlowLinear(`blocks.${b}.fc1`, tmp, tmp2);
         for (let i = 0; i < flow_dim; i++) tmp2[i] = silu(tmp2[i]);
-        linearF32Vec(tmp2, flow_dim, flow_dim, this.getFlowWeight(`blocks.${b}.fc2.weight`), sliceF32(this.fb, this.fm, `blocks.${b}.fc2.bias`), tmp);
+        this.runFlowLinear(`blocks.${b}.fc2`, tmp2, tmp);
         for (let i = 0; i < flow_dim; i++) h[i] += tmp[i];
       }
 
       layerNormInPlace(h, 0, flow_dim, sliceF32(this.fb, this.fm, 'flow_norm.weight'), sliceF32(this.fb, this.fm, 'flow_norm.bias'), LN_EPS);
-      linearF32Vec(h, flow_dim, genome_dim, this.getFlowWeight('flow_out.weight'), sliceF32(this.fb, this.fm, 'flow_out.bias'), outVel);
+      this.runFlowLinear('flow_out', h, outVel);
     };
 
     const dt = 1.0 / steps;
     for (let step = 0; step < steps; step++) {
       const tEmb = sinusoidalTimeEmb(step * dt, time_dim);
-      evalVelocity(cond, tEmb, velCond);
+      flowInVec.set(x);
+      flowInVec.set(tEmb, genome_dim);
+      if (film) this.runFlowLinear('time_film', tEmb, film);
+      evalVelocity(cond, velCond);
       if (useCfg && condUncond) {
-        evalVelocity(condUncond, tEmb, velUncond);
+        evalVelocity(condUncond, velUncond);
         for (let i = 0; i < genome_dim; i++) {
           const v = velUncond[i] + guidanceScale * (velCond[i] - velUncond[i]);
           x[i] += dt * v;

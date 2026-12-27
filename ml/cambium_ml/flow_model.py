@@ -36,8 +36,11 @@ class ResBlock(nn.Module):
         self.fc2 = nn.Linear(dim, dim)
         self.drop = nn.Dropout(dropout)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(self, x: torch.Tensor, film: tuple[torch.Tensor, torch.Tensor] | None = None) -> torch.Tensor:
         h = self.norm(x)
+        if film is not None:
+            scale, bias = film
+            h = h * (1.0 + scale) + bias
         h = F.silu(self.fc1(h))
         h = self.drop(h)
         h = self.fc2(h)
@@ -65,6 +68,8 @@ class CambiumFlowModel(nn.Module):
         time_dim: int = 32,
         num_blocks: int = 4,
         dropout: float = 0.05,
+        num_passes: int | None = None,
+        time_film: bool = False,
     ) -> None:
         super().__init__()
         self.emb_dim = emb_dim
@@ -73,6 +78,9 @@ class CambiumFlowModel(nn.Module):
         self.flow_dim = flow_dim
         self.time_dim = time_dim
         self.num_blocks = num_blocks
+        self.num_passes = num_blocks if num_passes is None else num_passes
+        if num_blocks < 1 or self.num_passes < num_blocks:
+            raise ValueError("Expected num_passes >= num_blocks >= 1")
 
         # Shared conditioning encoder over [text_emb, z_curr]
         self.cond_fc1 = nn.Linear(emb_dim + genome_dim, cond_dim)
@@ -90,6 +98,7 @@ class CambiumFlowModel(nn.Module):
         self.blocks = nn.ModuleList([ResBlock(flow_dim, dropout=dropout) for _ in range(num_blocks)])
         self.flow_norm = nn.LayerNorm(flow_dim)
         self.flow_out = nn.Linear(flow_dim, genome_dim)
+        self.time_film = nn.Linear(time_dim, 2 * flow_dim) if time_film else None
 
     def encode_cond(self, text_emb: torch.Tensor, z_curr: torch.Tensor) -> torch.Tensor:
         h = torch.cat([text_emb, z_curr], dim=-1)
@@ -105,8 +114,9 @@ class CambiumFlowModel(nn.Module):
         t_emb = sinusoidal_time_embedding(t, self.time_dim)
         h = torch.cat([x_t, t_emb, cond], dim=-1)
         h = F.silu(self.flow_in(h))
-        for block in self.blocks:
-            h = block(h)
+        film = self.time_film(t_emb).chunk(2, dim=-1) if self.time_film is not None else None
+        for i in range(self.num_passes):
+            h = self.blocks[i % self.num_blocks](h, film)
         return self.flow_out(self.flow_norm(h))
 
     @staticmethod

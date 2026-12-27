@@ -34,7 +34,7 @@ class BinaryPacker:
         raw = a.tobytes()
         self._append(name, raw, "f16", list(a.shape))
 
-    def add_i8_symmetric_rows(self, name: str, arr: np.ndarray) -> None:
+    def add_i8_symmetric_rows(self, name: str, arr: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Per-row symmetric int8 quantization: W[r, c] ~= int8[r, c] * scale[r]."""
         a = np.ascontiguousarray(arr, dtype=np.float32)
         assert a.ndim == 2, f"Expected 2D weight for {name}, got {a.shape}"
@@ -43,6 +43,7 @@ class BinaryPacker:
         q = np.clip(np.round(a / scale), -127, 127).astype(np.int8)
         self._append(f"{name}.q", q.tobytes(), "i8", list(q.shape))
         self._append(f"{name}.scale", scale.reshape(-1).tobytes(), "f32", [int(a.shape[0])])
+        return q, scale
 
     def add_i4_symmetric_groups(self, name: str, arr: np.ndarray, group_size: int = 32) -> None:
         """Group-wise symmetric int4 quantization ([-7, 7], offset +8) with fp16 group scales.
@@ -240,7 +241,11 @@ def export_flow_head(
     packer = BinaryPacker()
     for name, tensor in model.state_dict().items():
         arr = tensor.numpy()
-        if quant == "f16_w" and arr.ndim == 2:
+        if quant == "i8_row" and arr.ndim == 2:
+            q, scale = packer.add_i8_symmetric_rows(name, arr)
+            # state_dict tensors share storage with the model used to generate fixtures.
+            np.multiply(q, scale, out=arr)
+        elif quant == "f16_w" and arr.ndim == 2:
             packer.add_f16(name, arr)
             # Mirror exact f16 weight rounding into model so parity fixtures match fp16 weights 1:1
             with torch.no_grad():
@@ -248,12 +253,15 @@ def export_flow_head(
         else:
             packer.add_f32(name, arr)
 
-    bin_name = "cambium_flow_f16.bin" if quant == "f16_w" else "cambium_flow_f32.bin"
+    suffix = {"f16_w": "f16", "i8_row": "int8", "f32": "f32"}[quant]
+    bin_name = f"cambium_flow_{suffix}.bin"
     n_bytes = packer.write(
         out_dir / bin_name,
         out_dir / "cambium_flow_manifest.json",
         meta={
             **cfg,
+            "num_passes": model.num_passes,
+            "time_film": model.time_film is not None,
             "binFile": bin_name,
             "quant": quant,
             "defaultSteps": 12,
@@ -324,7 +332,7 @@ def main() -> None:
     parser.add_argument("--encoder", type=str, default=DEFAULT_ENCODER)
     parser.add_argument("--guidance-scale", type=float, default=1.6)
     parser.add_argument("--minilm-quant", choices=["i4_g32", "i8_row"], default="i4_g32")
-    parser.add_argument("--flow-quant", choices=["f16_w", "f32"], default="f16_w")
+    parser.add_argument("--flow-quant", choices=["f16_w", "i8_row", "f32"], default="f16_w")
     parser.add_argument("--out-dir", type=Path, default=Path(__file__).resolve().parents[2] / "web" / "public" / "models")
     args = parser.parse_args()
 

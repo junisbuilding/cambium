@@ -30,13 +30,15 @@ export interface MiniLmMeta {
 
 export interface FlowHeadMeta {
   binFile?: string;
-  quant?: 'f16_w' | 'f32';
+  quant?: 'f16_w' | 'i8_row' | 'f32';
   emb_dim: number;
   genome_dim: number;
   cond_dim: number;
   flow_dim: number;
   time_dim: number;
   num_blocks: number;
+  num_passes?: number;
+  time_film?: boolean;
   defaultSteps: number;
   gateSharpness: number;
   defaultGuidanceScale?: number;

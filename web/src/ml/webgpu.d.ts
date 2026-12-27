@@ -15,6 +15,7 @@ interface GPUAdapter {
 
 interface GPUDevice {
   readonly queue: GPUQueue;
+  readonly limits: { readonly maxBufferSize: number };
   createBuffer(descriptor: {
     size: number;
     usage: number;
