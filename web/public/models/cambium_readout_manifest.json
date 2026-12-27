@@ -1,0 +1,116 @@
+{
+  "meta": {
+    "kind": "readout_attn_pool",
+    "binFile": "cambium_readout_int8.bin",
+    "quant": "i8_row",
+    "hiddenSize": 384,
+    "numQueries": 4,
+    "valueDim": 148,
+    "mlpDim": 232,
+    "layerNormEps": 1e-05,
+    "contentHash": "f9f4d883caba"
+  },
+  "byteLength": 292800,
+  "tensors": {
+    "norm.weight": {
+      "dtype": "f32",
+      "shape": [
+        384
+      ],
+      "byteOffset": 0,
+      "byteLength": 1536
+    },
+    "norm.bias": {
+      "dtype": "f32",
+      "shape": [
+        384
+      ],
+      "byteOffset": 1536,
+      "byteLength": 1536
+    },
+    "query.weight.q": {
+      "dtype": "i8",
+      "shape": [
+        4,
+        384
+      ],
+      "byteOffset": 3072,
+      "byteLength": 1536
+    },
+    "query.weight.scale": {
+      "dtype": "f32",
+      "shape": [
+        4
+      ],
+      "byteOffset": 4608,
+      "byteLength": 16
+    },
+    "value.weight.q": {
+      "dtype": "i8",
+      "shape": [
+        148,
+        384
+      ],
+      "byteOffset": 4624,
+      "byteLength": 56832
+    },
+    "value.weight.scale": {
+      "dtype": "f32",
+      "shape": [
+        148
+      ],
+      "byteOffset": 61456,
+      "byteLength": 592
+    },
+    "hidden.weight.q": {
+      "dtype": "i8",
+      "shape": [
+        232,
+        592
+      ],
+      "byteOffset": 62048,
+      "byteLength": 137344
+    },
+    "hidden.weight.scale": {
+      "dtype": "f32",
+      "shape": [
+        232
+      ],
+      "byteOffset": 199392,
+      "byteLength": 928
+    },
+    "final.weight": {
+      "dtype": "f32",
+      "shape": [
+        232
+      ],
+      "byteOffset": 200320,
+      "byteLength": 928
+    },
+    "final.bias": {
+      "dtype": "f32",
+      "shape": [
+        232
+      ],
+      "byteOffset": 201248,
+      "byteLength": 928
+    },
+    "out.weight.q": {
+      "dtype": "i8",
+      "shape": [
+        384,
+        232
+      ],
+      "byteOffset": 202176,
+      "byteLength": 89088
+    },
+    "out.weight.scale": {
+      "dtype": "f32",
+      "shape": [
+        384
+      ],
+      "byteOffset": 291264,
+      "byteLength": 1536
+    }
+  }
+}

@@ -4,6 +4,7 @@ import {
   FlowHeadMeta,
   LoadedModelAssets,
   MiniLmMeta,
+  ReadoutMeta,
   sliceF16AsF32,
   sliceF32,
   sliceI8,
@@ -188,6 +189,8 @@ export class CpuCambiumEngine {
   private mb: ArrayBuffer;
   private fm: BinaryPackManifest<FlowHeadMeta>;
   private fb: ArrayBuffer;
+  private rm?: BinaryPackManifest<ReadoutMeta>;
+  private rb?: ArrayBuffer;
   private miniF16Cache = new Map<string, Float32Array>();
   private flowF32Cache = new Map<string, Float32Array>();
 
@@ -196,6 +199,8 @@ export class CpuCambiumEngine {
     this.mb = assets.minilmBuffer;
     this.fm = assets.flowManifest;
     this.fb = assets.flowBuffer;
+    this.rm = assets.readoutManifest;
+    this.rb = assets.readoutBuffer;
   }
 
   private getMiniScale(name: string): Float32Array {
@@ -377,17 +382,100 @@ export class CpuCambiumEngine {
       }
     }
 
-    // Mean pool over T tokens + L2 normalize
+    // Mean pool over T tokens + optional AttentionResidualReadout + L2 normalize
     const pooled = new Float32Array(H);
     for (let t = 0; t < T; t++) {
       const off = t * H;
       for (let d = 0; d < H; d++) pooled[d] += x[off + d];
     }
-    let normSq = 0;
-    for (let d = 0; d < H; d++) {
-      pooled[d] /= T;
-      normSq += pooled[d] * pooled[d];
+    for (let d = 0; d < H; d++) pooled[d] /= T;
+
+    if (this.rm && this.rb) {
+      const { numQueries: Q, valueDim: V, mlpDim: M, layerNormEps: REPS } = this.rm.meta;
+      const z = new Float32Array(x);
+      const normW = sliceF32(this.rb, this.rm, 'norm.weight');
+      const normB = sliceF32(this.rb, this.rm, 'norm.bias');
+      for (let t = 0; t < T; t++) {
+        layerNormInPlace(z, t * H, H, normW, normB, REPS);
+      }
+
+      const zeroQ = new Float32Array(Q);
+      const zeroV = new Float32Array(V);
+      const zeroM = new Float32Array(M);
+      const zeroH = new Float32Array(H);
+
+      const logits = new Float32Array(T * Q);
+      linearI8(
+        z, T, H, Q,
+        sliceI8(this.rb, this.rm, 'query.weight.q'),
+        sliceF32(this.rb, this.rm, 'query.weight.scale'),
+        zeroQ,
+        logits
+      );
+
+      const vals = new Float32Array(T * V);
+      linearI8(
+        z, T, H, V,
+        sliceI8(this.rb, this.rm, 'value.weight.q'),
+        sliceF32(this.rb, this.rm, 'value.weight.scale'),
+        zeroV,
+        vals
+      );
+
+      const attnPooled = new Float32Array(Q * V);
+      const weights = new Float32Array(T);
+      for (let qi = 0; qi < Q; qi++) {
+        let maxL = -Infinity;
+        for (let t = 0; t < T; t++) {
+          const lv = logits[t * Q + qi];
+          if (lv > maxL) maxL = lv;
+        }
+        let sumE = 0;
+        for (let t = 0; t < T; t++) {
+          const e = Math.exp(logits[t * Q + qi] - maxL);
+          weights[t] = e;
+          sumE += e;
+        }
+        const invSum = 1.0 / sumE;
+        const outBase = qi * V;
+        for (let t = 0; t < T; t++) {
+          const w = weights[t] * invSum;
+          const vBase = t * V;
+          for (let d = 0; d < V; d++) {
+            attnPooled[outBase + d] += w * vals[vBase + d];
+          }
+        }
+      }
+
+      const state = new Float32Array(M);
+      linearI8(
+        attnPooled, 1, Q * V, M,
+        sliceI8(this.rb, this.rm, 'hidden.weight.q'),
+        sliceF32(this.rb, this.rm, 'hidden.weight.scale'),
+        zeroM,
+        state
+      );
+      for (let i = 0; i < M; i++) state[i] = geluExact(state[i]);
+      layerNormInPlace(
+        state, 0, M,
+        sliceF32(this.rb, this.rm, 'final.weight'),
+        sliceF32(this.rb, this.rm, 'final.bias'),
+        REPS
+      );
+
+      const delta = new Float32Array(H);
+      linearI8(
+        state, 1, M, H,
+        sliceI8(this.rb, this.rm, 'out.weight.q'),
+        sliceF32(this.rb, this.rm, 'out.weight.scale'),
+        zeroH,
+        delta
+      );
+      for (let d = 0; d < H; d++) pooled[d] += delta[d];
     }
+
+    let normSq = 0;
+    for (let d = 0; d < H; d++) normSq += pooled[d] * pooled[d];
     const invNorm = 1.0 / Math.max(1e-12, Math.sqrt(normSq));
     for (let d = 0; d < H; d++) pooled[d] *= invNorm;
     return pooled;

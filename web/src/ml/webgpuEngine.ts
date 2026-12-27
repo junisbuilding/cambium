@@ -4,6 +4,7 @@ import {
   FlowHeadMeta,
   LoadedModelAssets,
   MiniLmMeta,
+  ReadoutMeta,
 } from './weights';
 
 const UNIFORM_STRIDE_BYTES = 256; // WebGPU spec guaranteed minUniformBufferOffsetAlignment
@@ -31,6 +32,7 @@ struct Params {
 @group(0) @binding(2) var<storage, read> flow_u32: array<u32>;
 @group(0) @binding(3) var<storage, read> token_ids: array<u32>;
 @group(0) @binding(4) var<storage, read_write> arena: array<f32>;
+@group(0) @binding(5) var<storage, read> readout_u32: array<u32>;
 
 fn u32_as_f32(idx: u32) -> f32 {
   return bitcast<f32>(minilm_u32[idx]);
@@ -38,6 +40,10 @@ fn u32_as_f32(idx: u32) -> f32 {
 
 fn flow_as_f32(idx: u32) -> f32 {
   return bitcast<f32>(flow_u32[idx]);
+}
+
+fn readout_as_f32(idx: u32) -> f32 {
+  return bitcast<f32>(readout_u32[idx]);
 }
 
 fn minilm_f16_at(u32_base: u32, elem_idx: u32) -> f32 {
@@ -409,8 +415,8 @@ fn bert_layernorm(
 }
 
 // ---------------------------------------------------------------------------
-// Kernel 5: Mean Pool over T tokens + L2 Normalize -> arena[outOff..outOff+H]
-// p0=xOff, p1=outOff, p2=seqLen, p3=H
+// Kernel 5: Mean Pool over T tokens (+ optional L2 Normalize) -> arena[outOff..outOff+H]
+// p0=xOff, p1=outOff, p2=seqLen, p3=H, p4=skipL2 (0=normalize, 1=raw mean)
 // Dispatch: (1, 1, 1)
 // ---------------------------------------------------------------------------
 @compute @workgroup_size(64)
@@ -434,6 +440,14 @@ fn bert_mean_pool_l2(
     local_sq += m * m;
     d += 64u;
   }
+  if (P.p4 != 0u) {
+    d = tid;
+    while (d < H) {
+      arena[P.p1 + d] = sh_tok[d];
+      d += 64u;
+    }
+    return;
+  }
   sh_reduce[tid] = local_sq;
   workgroupBarrier();
   for (var stride = 32u; stride > 0u; stride >>= 1u) {
@@ -445,6 +459,175 @@ fn bert_mean_pool_l2(
   d = tid;
   while (d < H) {
     arena[P.p1 + d] = sh_tok[d] * inv_norm;
+    d += 64u;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Kernel 5b: AttentionResidualReadout LayerNorm (weights in readout_u32)
+// p0=inOff, p1=outOff, p2=dim (<=384), p3=wWordOff, p4=bWordOff, f0=eps
+// Dispatch: (seqLen, 1, 1)
+// ---------------------------------------------------------------------------
+@compute @workgroup_size(64)
+fn readout_layernorm(
+  @builtin(workgroup_id) wid: vec3<u32>,
+  @builtin(local_invocation_id) lid: vec3<u32>
+) {
+  let t = wid.x;
+  let tid = lid.x;
+  let D = P.p2;
+  let in_base = P.p0 + t * D;
+  let out_base = P.p1 + t * D;
+
+  var local_sum = 0.0;
+  var d = tid;
+  while (d < D) {
+    let v = arena[in_base + d];
+    sh_tok[d] = v;
+    local_sum += v;
+    d += 64u;
+  }
+  sh_reduce[tid] = local_sum;
+  workgroupBarrier();
+  for (var stride = 32u; stride > 0u; stride >>= 1u) {
+    if (tid < stride) { sh_reduce[tid] += sh_reduce[tid + stride]; }
+    workgroupBarrier();
+  }
+  let mean = sh_reduce[0] / f32(D);
+
+  var local_var = 0.0;
+  d = tid;
+  while (d < D) {
+    let diff = sh_tok[d] - mean;
+    local_var += diff * diff;
+    d += 64u;
+  }
+  sh_reduce[tid] = local_var;
+  workgroupBarrier();
+  for (var stride = 32u; stride > 0u; stride >>= 1u) {
+    if (tid < stride) { sh_reduce[tid] += sh_reduce[tid + stride]; }
+    workgroupBarrier();
+  }
+  let inv_std = inverseSqrt(sh_reduce[0] / f32(D) + P.f0);
+
+  d = tid;
+  while (d < D) {
+    arena[out_base + d] = (sh_tok[d] - mean) * inv_std * readout_as_f32(P.p3 + d) + readout_as_f32(P.p4 + d);
+    d += 64u;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Kernel 5c: AttentionResidualReadout Int8 Linear (bias-free, weights in readout_u32)
+// p0=inOff, p1=outOff, p2=inDim, p3=outDim, p4=wQByteOff, p5=scaleWordOff,
+// p6=flags (0=plain, 1=gelu, 2=add_to_out)
+// Dispatch: (ceil(outDim / 64), seqLen, 1)
+// ---------------------------------------------------------------------------
+@compute @workgroup_size(64)
+fn readout_linear_i8(
+  @builtin(global_invocation_id) gid: vec3<u32>
+) {
+  let o = gid.x;
+  let t = gid.y;
+  let out_dim = P.p3;
+  if (o >= out_dim) { return; }
+
+  let in_dim = P.p2;
+  let in_base = P.p0 + t * in_dim;
+  let row = P.p4 + o * in_dim;
+  var dot_sum = 0.0;
+  for (var k = 0u; k < in_dim; k += 1u) {
+    let idx = row + k;
+    let word = readout_u32[idx >> 2u];
+    let q = bitcast<i32>(word << (24u - 8u * (idx & 3u))) >> 24u;
+    dot_sum += arena[in_base + k] * f32(q);
+  }
+  var val = dot_sum * readout_as_f32(P.p5 + o);
+  let out_idx = P.p1 + t * out_dim + o;
+  if (P.p6 == 1u) {
+    arena[out_idx] = gelu_exact(val);
+  } else if (P.p6 == 2u) {
+    arena[out_idx] = arena[out_idx] + val;
+  } else {
+    arena[out_idx] = val;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Kernel 5d: Multi-Query Softmax Attention Pooling over T tokens
+// p0=logitsOff [T, Q], p1=valsOff [T, V], p2=outOff [Q, V], p3=T, p4=Q, p5=V
+// Dispatch: (Q, 1, 1), workgroup_size(64)
+// ---------------------------------------------------------------------------
+@compute @workgroup_size(64)
+fn readout_attn_pool(
+  @builtin(workgroup_id) wid: vec3<u32>,
+  @builtin(local_invocation_id) lid: vec3<u32>
+) {
+  let q = wid.x;
+  let tid = lid.x;
+  let T = P.p3;
+  let Q = P.p4;
+  let V = P.p5;
+
+  if (tid == 0u) {
+    var max_l = -1e30;
+    for (var t = 0u; t < T; t += 1u) {
+      max_l = max(max_l, arena[P.p0 + t * Q + q]);
+    }
+    var sum_e = 0.0;
+    for (var t = 0u; t < T; t += 1u) {
+      let e = exp(arena[P.p0 + t * Q + q] - max_l);
+      sh_scores[t] = e;
+      sum_e += e;
+    }
+    let inv_sum = 1.0 / sum_e;
+    for (var t = 0u; t < T; t += 1u) {
+      sh_scores[t] *= inv_sum;
+    }
+  }
+  workgroupBarrier();
+
+  var d = tid;
+  while (d < V) {
+    var acc = 0.0;
+    for (var t = 0u; t < T; t += 1u) {
+      acc += sh_scores[t] * arena[P.p1 + t * V + d];
+    }
+    arena[P.p2 + q * V + d] = acc;
+    d += 64u;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Kernel 5e: In-place L2 Normalization -> arena[vecOff..vecOff+dim]
+// p0=vecOff, p1=dim (<=384)
+// Dispatch: (1, 1, 1)
+// ---------------------------------------------------------------------------
+@compute @workgroup_size(64)
+fn readout_l2_norm(
+  @builtin(local_invocation_id) lid: vec3<u32>
+) {
+  let tid = lid.x;
+  let D = P.p1;
+  var local_sq = 0.0;
+  var d = tid;
+  while (d < D) {
+    let v = arena[P.p0 + d];
+    sh_tok[d] = v;
+    local_sq += v * v;
+    d += 64u;
+  }
+  sh_reduce[tid] = local_sq;
+  workgroupBarrier();
+  for (var stride = 32u; stride > 0u; stride >>= 1u) {
+    if (tid < stride) { sh_reduce[tid] += sh_reduce[tid + stride]; }
+    workgroupBarrier();
+  }
+  let inv_norm = 1.0 / max(1e-12, sqrt(sh_reduce[0]));
+
+  d = tid;
+  while (d < D) {
+    arena[P.p0 + d] = sh_tok[d] * inv_norm;
     d += 64u;
   }
 }
@@ -641,11 +824,13 @@ export class WebGpuCambiumEngine {
   private device: GPUDevice;
   private mm: BinaryPackManifest<MiniLmMeta>;
   private fm: BinaryPackManifest<FlowHeadMeta>;
+  private rm?: BinaryPackManifest<ReadoutMeta>;
   public readonly genomeDim: number;
 
   private uniformBuf: GPUBuffer;
   private minilmBuf: GPUBuffer;
   private flowBuf: GPUBuffer;
+  private readoutBuf: GPUBuffer;
   private tokenIdsBuf: GPUBuffer;
   private arenaBuf: GPUBuffer;
   private readbackBuf: GPUBuffer;
@@ -657,6 +842,10 @@ export class WebGpuCambiumEngine {
   private pMha: GPUComputePipeline;
   private pBertLn: GPUComputePipeline;
   private pMeanPoolL2: GPUComputePipeline;
+  private pReadoutLn: GPUComputePipeline;
+  private pReadoutLinearI8: GPUComputePipeline;
+  private pReadoutAttnPool: GPUComputePipeline;
+  private pReadoutL2Norm: GPUComputePipeline;
   private pFlowLinear: GPUComputePipeline;
   private pFlowLn: GPUComputePipeline;
   private pFlowMisc: GPUComputePipeline;
@@ -698,6 +887,7 @@ export class WebGpuCambiumEngine {
     this.device = device;
     this.mm = assets.minilmManifest;
     this.fm = assets.flowManifest;
+    this.rm = assets.readoutManifest;
     this.genomeDim = this.fm.meta.genome_dim;
     const G = this.genomeDim;
 
@@ -767,6 +957,15 @@ export class WebGpuCambiumEngine {
     });
     device.queue.writeBuffer(this.flowBuf, 0, assets.flowBuffer);
 
+    const readoutBytes = assets.readoutBuffer ? align4(assets.readoutBuffer.byteLength) : 4;
+    this.readoutBuf = device.createBuffer({
+      size: readoutBytes,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    if (assets.readoutBuffer) {
+      device.queue.writeBuffer(this.readoutBuf, 0, assets.readoutBuffer);
+    }
+
     this.tokenIdsBuf = device.createBuffer({
       size: maxT * 4,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
@@ -787,6 +986,7 @@ export class WebGpuCambiumEngine {
         { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
         { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
         { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+        { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
       ],
     });
     const layout = device.createPipelineLayout({ bindGroupLayouts: [this.bindGroupLayout] });
@@ -802,6 +1002,10 @@ export class WebGpuCambiumEngine {
     this.pMha = makePipe('bert_mha_sdpa');
     this.pBertLn = makePipe('bert_layernorm');
     this.pMeanPoolL2 = makePipe('bert_mean_pool_l2');
+    this.pReadoutLn = makePipe('readout_layernorm');
+    this.pReadoutLinearI8 = makePipe('readout_linear_i8');
+    this.pReadoutAttnPool = makePipe('readout_attn_pool');
+    this.pReadoutL2Norm = makePipe('readout_l2_norm');
     this.pFlowLinear = makePipe(this.fm.meta.quant === 'i8_row' ? 'flow_linear_i8' : isF16 ? 'linear_f16' : 'linear_f32');
     this.pFlowLn = makePipe('flow_layernorm');
     this.pFlowMisc = makePipe('flow_misc');
@@ -818,6 +1022,7 @@ export class WebGpuCambiumEngine {
         { binding: 2, resource: { buffer: this.flowBuf } },
         { binding: 3, resource: { buffer: this.tokenIdsBuf } },
         { binding: 4, resource: { buffer: this.arenaBuf } },
+        { binding: 5, resource: { buffer: this.readoutBuf } },
       ],
     });
   }
@@ -864,6 +1069,18 @@ export class WebGpuCambiumEngine {
     const spec = this.fm.tensors[name];
     if (!spec) throw new Error(`Missing flow tensor ${name}`);
     return spec.byteOffset >>> 2;
+  }
+
+  private rw(name: string): number {
+    const spec = this.rm?.tensors[name];
+    if (!spec) throw new Error(`Missing readout tensor ${name}`);
+    return spec.byteOffset >>> 2;
+  }
+
+  private rb(name: string): number {
+    const spec = this.rm?.tensors[name];
+    if (!spec) throw new Error(`Missing readout tensor ${name}`);
+    return spec.byteOffset;
   }
 
   public async infer(
@@ -939,8 +1156,30 @@ export class WebGpuCambiumEngine {
       pushOp(this.pBertLn, T, 1, [this.offX, H, this.mw(`${p}.ln2.w`), this.mw(`${p}.ln2.b`), 0, 0, 0, 0], [BERT_EPS, 0, 0, 0]);
     }
 
-    // Mean Pool + L2 Normalize directly into condIn[0..384]
-    pushOp(this.pMeanPoolL2, 1, 1, [this.offX, this.offCondIn, T, H, 0, 0, 0, 0]);
+    // Mean Pool (+ optional AttentionResidualReadout) + L2 Normalize directly into condIn[0..384]
+    if (this.rm) {
+      const { numQueries: Q, valueDim: V, mlpDim: M, layerNormEps: REPS } = this.rm.meta;
+      // 1. Raw mean pool -> offCondIn[0..H]
+      pushOp(this.pMeanPoolL2, 1, 1, [this.offX, this.offCondIn, T, H, 1, 0, 0, 0]);
+      // 2. LayerNorm(x) -> offQ[0..T*H] (reuses BERT scratch buffers)
+      pushOp(this.pReadoutLn, T, 1, [this.offX, this.offQ, H, this.rw('norm.weight'), this.rw('norm.bias'), 0, 0, 0], [REPS, 0, 0, 0]);
+      // 3. query(z) -> offK[0..T*Q], value(z) -> offV[0..T*V]
+      pushOp(this.pReadoutLinearI8, ceil64(Q), T, [this.offQ, this.offK, H, Q, this.rb('query.weight.q'), this.rw('query.weight.scale'), 0, 0]);
+      pushOp(this.pReadoutLinearI8, ceil64(V), T, [this.offQ, this.offV, H, V, this.rb('value.weight.q'), this.rw('value.weight.scale'), 0, 0]);
+      // 4. Multi-query masked softmax attention pooling -> offAttn[0..Q*V]
+      pushOp(this.pReadoutAttnPool, Q, 1, [this.offK, this.offV, this.offAttn, T, Q, V, 0, 0]);
+      // 5. GELU(hidden(pooled)) -> offAttn[Q*V .. Q*V+M]
+      const offState = this.offAttn + Q * V;
+      pushOp(this.pReadoutLinearI8, ceil64(M), 1, [this.offAttn, offState, Q * V, M, this.rb('hidden.weight.q'), this.rw('hidden.weight.scale'), 1, 0]);
+      // 6. final LayerNorm in-place on offState[0..M]
+      pushOp(this.pReadoutLn, 1, 1, [offState, offState, M, this.rw('final.weight'), this.rw('final.bias'), 0, 0, 0], [REPS, 0, 0, 0]);
+      // 7. out(state) added directly onto mean in offCondIn[0..H]
+      pushOp(this.pReadoutLinearI8, ceil64(H), 1, [offState, this.offCondIn, M, H, this.rb('out.weight.q'), this.rw('out.weight.scale'), 2, 0]);
+      // 8. L2 normalize offCondIn[0..H] in-place
+      pushOp(this.pReadoutL2Norm, 1, 1, [this.offCondIn, H, 0, 0, 0, 0, 0, 0]);
+    } else {
+      pushOp(this.pMeanPoolL2, 1, 1, [this.offX, this.offCondIn, T, H, 0, 0, 0, 0]);
+    }
 
     // --- 2. Flow Head Conditioning Encoder ---
     const G = this.genomeDim;

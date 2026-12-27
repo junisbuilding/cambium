@@ -271,7 +271,7 @@ export class InspectorController {
       <div class="metrics-grid">
         <div class="metric-box">Runtime<strong>${runtimeStr}</strong></div>
         <div class="metric-box">Last Inference<strong>${latencyStr}</strong></div>
-        <div class="metric-box">Text Encoder<strong>all-MiniLM-L6-v2 (finetuned)</strong></div>
+        <div class="metric-box">Text Encoder<strong>all-MiniLM-L6-v2 + attn readout</strong></div>
         <div class="metric-box">Decision Head<strong>1.56M · 12-step flow</strong></div>
       </div>
 

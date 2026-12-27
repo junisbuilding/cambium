@@ -45,12 +45,26 @@ export interface FlowHeadMeta {
   contentHash?: string;
 }
 
+export interface ReadoutMeta {
+  kind: 'readout_attn_pool';
+  binFile?: string;
+  quant?: 'i8_row';
+  hiddenSize: number;
+  numQueries: number;
+  valueDim: number;
+  mlpDim: number;
+  layerNormEps: number;
+  contentHash?: string;
+}
+
 export interface LoadedModelAssets {
   vocab: string[];
   minilmManifest: BinaryPackManifest<MiniLmMeta>;
   minilmBuffer: ArrayBuffer;
   flowManifest: BinaryPackManifest<FlowHeadMeta>;
   flowBuffer: ArrayBuffer;
+  readoutManifest?: BinaryPackManifest<ReadoutMeta>;
+  readoutBuffer?: ArrayBuffer;
 }
 
 const CACHE_NAME = 'cambium-models-hashed-v1';
@@ -130,29 +144,39 @@ export async function loadModelAssets(
   onProgress?: (fraction: number, statusText: string) => void
 ): Promise<LoadedModelAssets> {
   onProgress?.(0.02, 'Fetching manifests…');
-  const [vocabResp, minilmManResp, flowManResp] = await Promise.all([
+  const [vocabResp, minilmManResp, flowManResp, readoutManResp] = await Promise.all([
     fetch(`${baseUrl}/vocab.json`, { cache: 'no-store' }),
     fetch(`${baseUrl}/minilm_manifest.json`, { cache: 'no-store' }),
     fetch(`${baseUrl}/cambium_flow_manifest.json`, { cache: 'no-store' }),
+    fetch(`${baseUrl}/cambium_readout_manifest.json`, { cache: 'no-store' }).catch(() => null),
   ]);
 
   if (!vocabResp.ok || !minilmManResp.ok || !flowManResp.ok) {
     throw new Error('Could not load Cambium model manifests');
   }
 
-  const [vocab, minilmManifest, flowManifest] = (await Promise.all([
+  const [vocab, minilmManifest, flowManifest, readoutManifest] = (await Promise.all([
     vocabResp.json(),
     minilmManResp.json(),
     flowManResp.json(),
-  ])) as [string[], BinaryPackManifest<MiniLmMeta>, BinaryPackManifest<FlowHeadMeta>];
+    readoutManResp && readoutManResp.ok ? readoutManResp.json() : Promise.resolve(undefined),
+  ])) as [
+    string[],
+    BinaryPackManifest<MiniLmMeta>,
+    BinaryPackManifest<FlowHeadMeta>,
+    BinaryPackManifest<ReadoutMeta> | undefined,
+  ];
 
-  const totalExpected = minilmManifest.byteLength + flowManifest.byteLength;
+  const totalExpected =
+    minilmManifest.byteLength + flowManifest.byteLength + (readoutManifest?.byteLength ?? 0);
   let loadedMini = 0;
   let loadedFlow = 0;
+  let loadedReadout = 0;
 
   const report = () => {
-    const frac = Math.min(0.95, 0.05 + 0.9 * ((loadedMini + loadedFlow) / Math.max(1, totalExpected)));
-    const mb = ((loadedMini + loadedFlow) / (1024 * 1024)).toFixed(1);
+    const loaded = loadedMini + loadedFlow + loadedReadout;
+    const frac = Math.min(0.95, 0.05 + 0.9 * (loaded / Math.max(1, totalExpected)));
+    const mb = (loaded / (1024 * 1024)).toFixed(1);
     const totMb = (totalExpected / (1024 * 1024)).toFixed(1);
     onProgress?.(frac, `Downloading weights (${mb} / ${totMb} MB)…`);
   };
@@ -162,7 +186,17 @@ export async function loadModelAssets(
   const miniBin = minilmManifest.meta.binFile ?? 'minilm_int8.bin';
   const flowBin = flowManifest.meta.binFile ?? 'cambium_flow_f32.bin';
 
-  const [minilmBuffer, flowBuffer] = await Promise.all([
+  const readoutPromise = readoutManifest
+    ? fetchWithCacheAndProgress(
+        `${baseUrl}/${readoutManifest.meta.binFile ?? 'cambium_readout_int8.bin'}?h=${readoutManifest.meta.contentHash ?? '0'}`,
+        (n) => {
+          loadedReadout = n;
+          report();
+        }
+      )
+    : Promise.resolve(undefined);
+
+  const [minilmBuffer, flowBuffer, readoutBuffer] = await Promise.all([
     fetchWithCacheAndProgress(`${baseUrl}/${miniBin}?h=${miniHash}`, (n) => {
       loadedMini = n;
       report();
@@ -171,9 +205,10 @@ export async function loadModelAssets(
       loadedFlow = n;
       report();
     }),
+    readoutPromise,
   ]);
 
-  return { vocab, minilmManifest, minilmBuffer, flowManifest, flowBuffer };
+  return { vocab, minilmManifest, minilmBuffer, flowManifest, flowBuffer, readoutManifest, readoutBuffer };
 }
 
 export function f16ToF32(h: number): number {

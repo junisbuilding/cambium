@@ -97,6 +97,7 @@ export class CambiumInferenceEngine {
   private tokenizer: BertWordPieceTokenizer;
   private gpu: WebGpuCambiumEngine | null;
   private cpu: CpuCambiumEngine;
+  private hasReadout: boolean;
   private designProto: Float32Array;
   private mlProto: Float32Array;
   public readonly modelDim: number;
@@ -109,6 +110,7 @@ export class CambiumInferenceEngine {
     this.tokenizer = new BertWordPieceTokenizer(assets.vocab);
     this.gpu = gpu;
     this.cpu = new CpuCambiumEngine(assets);
+    this.hasReadout = Boolean(assets.readoutManifest && assets.readoutBuffer);
     this.modelDim = assets.flowManifest.meta.genome_dim;
     this.designProto = this.cpu.encodeTokenIds(this.tokenizer.encode(DESIGN_PROTO_PROMPT));
     this.mlProto = this.cpu.encodeTokenIds(this.tokenizer.encode(ML_PROTO_PROMPT));
@@ -268,22 +270,27 @@ export class CambiumInferenceEngine {
   /** Dev helper: compare live browser engine outputs directly against exported PyTorch fixtures. */
   public async verifyBrowserParity(baseUrl = '/models'): Promise<{
     backend: InferenceBackend;
+    fixtureSet: string;
     maxMae: number;
-    cases: Array<{ prompt: string; mae: number; latencyMs: number }>;
+    maxEmbErr: number;
+    cases: Array<{ prompt: string; mae: number; embErr: number; latencyMs: number }>;
   }> {
-    const resp = await fetch(`${baseUrl}/parity_fixtures.json`);
+    const fixtureSet = this.hasReadout ? 'readout_parity_fixtures.json' : 'parity_fixtures.json';
+    const resp = await fetch(`${baseUrl}/${fixtureSet}`);
     const fixtures = (await resp.json()) as Array<{
       prompt: string;
       input_ids: number[];
+      embedding_quant?: number[];
       z_curr: number[];
       noise: number[];
       guidance_scale?: number;
-      expected_z_out: number[];
+      expected_z_out?: number[];
       expected_z_out_e2e?: number[];
     }>;
 
-    const cases: Array<{ prompt: string; mae: number; latencyMs: number }> = [];
+    const cases: Array<{ prompt: string; mae: number; embErr: number; latencyMs: number }> = [];
     let maxMae = 0;
+    let maxEmbErr = 0;
 
     for (const fx of fixtures) {
       const t0 = performance.now();
@@ -292,20 +299,40 @@ export class CambiumInferenceEngine {
       const noise = new Float32Array(fx.noise);
       const res = this.gpu
         ? await this.gpu.infer(ids, zCurr, noise, undefined, fx.guidance_scale)
-        : this.cpu.sampleFlow(this.cpu.encodeTokenIds(ids), zCurr, noise, undefined, fx.guidance_scale);
+        : this.inferCpu(ids, zCurr, noise, undefined, fx.guidance_scale);
       const latencyMs = performance.now() - t0;
 
-      const expected = fx.expected_z_out_e2e ?? fx.expected_z_out;
+      const expected = fx.expected_z_out_e2e ?? fx.expected_z_out ?? [];
       const dim = Math.min(res.zOut.length, expected.length);
       let mae = 0;
       for (let i = 0; i < dim; i++) {
         mae += Math.abs(res.zOut[i] - expected[i]);
       }
-      mae /= dim;
+      mae /= Math.max(1, dim);
       maxMae = Math.max(maxMae, mae);
-      cases.push({ prompt: fx.prompt, mae: Number(mae.toFixed(5)), latencyMs: Number(latencyMs.toFixed(2)) });
+
+      let embErr = 0;
+      if (fx.embedding_quant) {
+        for (let i = 0; i < res.embedding.length; i++) {
+          embErr = Math.max(embErr, Math.abs(res.embedding[i] - fx.embedding_quant[i]));
+        }
+        maxEmbErr = Math.max(maxEmbErr, embErr);
+      }
+
+      cases.push({
+        prompt: fx.prompt,
+        mae: Number(mae.toFixed(6)),
+        embErr: Number(embErr.toFixed(6)),
+        latencyMs: Number(latencyMs.toFixed(2)),
+      });
     }
 
-    return { backend: this.backend, maxMae: Number(maxMae.toFixed(5)), cases };
+    return {
+      backend: this.backend,
+      fixtureSet,
+      maxMae: Number(maxMae.toFixed(6)),
+      maxEmbErr: Number(maxEmbErr.toFixed(6)),
+      cases,
+    };
   }
 }

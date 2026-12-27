@@ -3,7 +3,7 @@
 An exploration of web interfaces that reinvent themselves in real time. Rather than asking an LLM to regenerate HTML or CSS, Cambium steers a fixed **33-dimensional continuous design genome** (OKLCH color & polarity, variable-font axes, layout structure, card material, surface texture, spacing, corners, and motion) from plain-text prompts or dropped images—running locally in the browser on hand-written WebGPU (`WGSL`) shaders with a pure TypeScript CPU fallback and zero ML framework runtime.
 
 - **Live demo:** [cambium.junisbuilding.workers.dev](https://cambium.junisbuilding.workers.dev)
-- **Model weights (v5, 18.96 MiB total):** [huggingface.co/burrowdweller/cambium-v5](https://huggingface.co/burrowdweller/cambium-v5)
+- **Model weights (v5.2, 19.24 MiB total):** [huggingface.co/burrowdweller/cambium-v5](https://huggingface.co/burrowdweller/cambium-v5)
 - **Demo video (MP4):** [Watch Cambium v5 in action](https://huggingface.co/burrowdweller/cambium-v5/resolve/main/assets/cambium-v5-demo.mp4)
 
 ## Screenshots
@@ -46,9 +46,10 @@ Dropped image     ──▶ cambium_vision_int4.bin (3.66 MiB)   ───┘   
 Binary model packs (`*.bin`) are excluded from git and hosted on [Hugging Face (`burrowdweller/cambium-v5`)](https://huggingface.co/burrowdweller/cambium-v5).
 
 ```bash
-# 1. Fetch the three v5 binary packs into web/public/models/
+# 1. Fetch the binary packs into web/public/models/
 hf download burrowdweller/cambium-v5 \
   webgpu/minilm_int4.bin \
+  webgpu/cambium_readout_int8.bin \
   webgpu/cambium_flow_f16.bin \
   webgpu/cambium_vision_int4.bin \
   --local-dir .hf-tmp
