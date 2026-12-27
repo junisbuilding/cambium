@@ -656,6 +656,9 @@ export class WebGpuVisionEngine {
   private pLinearF16: GPUComputePipeline;
   private pL2: GPUComputePipeline;
 
+  /** Settles when the latest queued encode does. */
+  private encodeTail: Promise<unknown> = Promise.resolve();
+
   private uniformCpu = new ArrayBuffer(MAX_VISION_OPS * UNIFORM_STRIDE_BYTES);
   private uniformU32 = new Uint32Array(this.uniformCpu);
   private uniformF32 = new Float32Array(this.uniformCpu);
@@ -763,7 +766,17 @@ export class WebGpuVisionEngine {
     return spec.byteOffset >>> 2;
   }
 
-  public async encodeRgbU8(rgbU8: Uint8Array | Uint8ClampedArray): Promise<Float32Array> {
+  /**
+   * Encodes share the arena, uniform and readback buffers, so they run one at a time
+   * in call order. A failed run does not stall the queue.
+   */
+  public encodeRgbU8(rgbU8: Uint8Array | Uint8ClampedArray): Promise<Float32Array> {
+    const run = this.encodeTail.then(() => this.runEncode(rgbU8));
+    this.encodeTail = run.catch(() => {});
+    return run;
+  }
+
+  private async runEncode(rgbU8: Uint8Array | Uint8ClampedArray): Promise<Float32Array> {
     const { imgSize, patchSize, seqLen: T, hiddenSize: H, numHeads: NH, intermediateSize: FFN, numLayers: NL, layerNormEps: EPS, embDim, mean, std } =
       this.m.meta;
     const numPatches = T - 1;
