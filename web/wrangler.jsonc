@@ -2,8 +2,10 @@
   "$schema": "https://developers.cloudflare.com/workers/wrangler/configuration/schema.json",
   "name": "cambium",
   "compatibility_date": "2026-12-01",
+  // Answers requests that match no asset. No SPA fallback: a missing file must not return
+  // index.html, or a cacheable 404, under a path that _headers marks immutable.
+  "main": "./worker.js",
   "assets": {
-    "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "directory": "./dist"
   }
 }
