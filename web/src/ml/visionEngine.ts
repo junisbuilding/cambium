@@ -770,13 +770,20 @@ export class WebGpuVisionEngine {
    * Encodes share the arena, uniform and readback buffers, so they run one at a time
    * in call order. A failed run does not stall the queue.
    */
-  public encodeRgbU8(rgbU8: Uint8Array | Uint8ClampedArray): Promise<Float32Array> {
-    const run = this.encodeTail.then(() => this.runEncode(rgbU8));
+  public encodeRgbU8(
+    rgbU8: Uint8Array | Uint8ClampedArray,
+    mark?: (stage: string) => void
+  ): Promise<Float32Array> {
+    const run = this.encodeTail.then(() => this.runEncode(rgbU8, mark));
     this.encodeTail = run.catch(() => {});
     return run;
   }
 
-  private async runEncode(rgbU8: Uint8Array | Uint8ClampedArray): Promise<Float32Array> {
+  private async runEncode(
+    rgbU8: Uint8Array | Uint8ClampedArray,
+    mark?: (stage: string) => void
+  ): Promise<Float32Array> {
+    mark?.('encode queued');
     const { imgSize, patchSize, seqLen: T, hiddenSize: H, numHeads: NH, intermediateSize: FFN, numLayers: NL, layerNormEps: EPS, embDim, mean, std } =
       this.m.meta;
     const numPatches = T - 1;
@@ -846,6 +853,7 @@ export class WebGpuVisionEngine {
     pass.end();
     enc.copyBufferToBuffer(this.arenaBuf, this.offEmb * 4, this.readbackBuf, 0, embDim * 4);
     this.device.queue.submit([enc.finish()]);
+    mark?.('encode submit');
 
     await this.readbackBuf.mapAsync(GPUMapMode.READ);
     const emb = new Float32Array(this.readbackBuf.getMappedRange().slice(0));
@@ -885,13 +893,17 @@ export class CambiumVisionEngine {
     return new CambiumVisionEngine(assets, gpu);
   }
 
-  public async encodeRgbU8(rgbU8: Uint8Array | Uint8ClampedArray): Promise<{
+  /** `mark` closes timing stages inside a WebGPU encode. */
+  public async encodeRgbU8(
+    rgbU8: Uint8Array | Uint8ClampedArray,
+    mark?: (stage: string) => void
+  ): Promise<{
     embedding: Float32Array;
     latencyMs: number;
     backend: 'webgpu' | 'cpu';
   }> {
     const t0 = performance.now();
-    const embedding = this.gpu ? await this.gpu.encodeRgbU8(rgbU8) : this.cpu.encodeRgbU8(rgbU8);
+    const embedding = this.gpu ? await this.gpu.encodeRgbU8(rgbU8, mark) : this.cpu.encodeRgbU8(rgbU8);
     return { embedding, latencyMs: performance.now() - t0, backend: this.backend };
   }
 }

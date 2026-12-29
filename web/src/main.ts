@@ -21,6 +21,7 @@ import { AudienceSalienceModel } from './engine/salience';
 import { GenomeSpringEngine } from './engine/spring';
 import { CambiumInferenceEngine } from './ml/inference';
 import { CambiumVisionEngine } from './ml/visionEngine';
+import { nextPaint } from './ui/nextPaint';
 import { WordPieceToken } from './ml/wordpiece';
 import { DialectPanelController, PendingDialectTeach } from './ui/dialectPanel';
 import { flyPromptCue } from './ui/flightCue';
@@ -61,6 +62,7 @@ declare global {
 
 interface ViewTransitionLike {
   skipTransition(): void;
+  ready?: Promise<void>;
   finished: Promise<void>;
 }
 
@@ -563,14 +565,18 @@ function mountApp(): void {
       syncBusyBar();
     }
   };
-  // (`withResolvers` is not in our ES2022 lib.)
-  const nextPaint = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
-
   /** A steer applies unless a later steer or a direct choice of look supersedes it. */
   const runSteer = (task: (superseded: () => boolean) => Promise<void>) => {
     const seq = ++inferSeq;
     const superseded = () => seq !== inferSeq;
-    return whileBusy(() => task(superseded), () => !superseded());
+    return whileBusy(
+      async () => {
+        await task(superseded);
+        // Stay busy while the page restyles, until the new look starts fading in.
+        await activeViewTransition?.ready?.catch(() => {});
+      },
+      () => !superseded()
+    );
   };
 
   // Presets, history, the polarity toggle and token sliders win over a steer still computing.
@@ -995,6 +1001,10 @@ function mountApp(): void {
     nudgeRow.appendChild(chip);
   }
 
+  // An encode slower than this shows the palette's look first (a healthy GPU takes ~30 ms).
+  const PREVIEW_AFTER_MS = 300;
+  let visionTail: Promise<unknown> = Promise.resolve();
+
   moodDrop = new MoodDropController({
     labContainer: moodLabCard,
     stripContainer: specimenMoodStrip,
@@ -1002,9 +1012,10 @@ function mountApp(): void {
     dockPickBtn: moodPickBtn,
     fileInput: moodFileInput,
     runSteer,
-    onMoodSensed: (payload, anchorEl) => {
+    onMoodSensed: (payload, anchorEl, timing) => {
       void runSteer(async (superseded) => {
         const before = cloneGenome(settledTargetGenome);
+        const beforeLabel = currentStateLabel;
         manualPolarityOverride = null;
         lastPrompt = payload.label;
         lastBaseGenome = cloneGenome(before);
@@ -1018,13 +1029,33 @@ function mountApp(): void {
         // Option B Hybrid: int4 DeiT-Tiny -> shared 384-dim space -> CambiumFlowModel + OKLCH Color Anchor
         await nextPaint();
         if (superseded()) return;
+        timing?.mark('paint');
 
         if (visionEngine && neuralEngine && payload.visionRgb128) {
+          const encoder = visionEngine;
+          const rgb = payload.visionRgb128;
+          // A stalled GPU shouldn't hold back what the palette alone already says. From here
+          // the preview is the current look; only the finished result goes into history.
+          const preview = setTimeout(() => {
+            if (superseded()) return;
+            // The last prompt's look is gone from the screen, so nothing to teach from it.
+            lastDialectContext = null;
+            activeStateLabel.textContent = payload.label;
+            statusDetail.textContent = 'Palette preview · refining…';
+            commitTransition(before, payload.genome, payload.label, null, anchorEl);
+          }, PREVIEW_AFTER_MS);
           try {
             const t0 = performance.now();
-            const vis = await visionEngine.encodeRgbU8(payload.visionRgb128);
-            if (superseded()) return;
+            // One encode at a time, so a steer replaced while waiting never reaches the GPU.
+            const turn = visionTail.then(() =>
+              superseded() ? null : encoder.encodeRgbU8(rgb, timing?.mark)
+            );
+            visionTail = turn.catch(() => {});
+            const vis = await turn;
+            if (!vis || superseded()) return;
+            timing?.mark(`encode ${vis.backend === 'webgpu' ? 'GPU' : 'CPU'}`);
             const flowRes = neuralEngine.evolveFromEmbedding(vis.embedding, before, undefined, 0.45);
+            timing?.mark('flow');
             const totalMs = payload.latencyMs + (performance.now() - t0);
             const fused = fuseVisionWithColorAnchor(flowRes.genome, payload, totalMs);
             finalPayload = { ...fused, thumbDataUrl: payload.thumbDataUrl };
@@ -1034,9 +1065,13 @@ function mountApp(): void {
             moodDrop.setActiveMood(finalPayload);
           } catch (err) {
             console.warn('[CambiumVision] Falling back to perceptual mood heuristic:', err);
+          } finally {
+            clearTimeout(preview);
           }
         }
         if (superseded()) return;
+        // Compare against the look from before this steer, not against its preview.
+        currentStateLabel = beforeLabel;
         // Only an image that actually applies becomes the current mood.
         lastImageMood = payload;
 
@@ -1055,6 +1090,10 @@ function mountApp(): void {
           false,
           anchorEl ? anchorEl.getBoundingClientRect().top : undefined
         );
+        if (timing) {
+          timing.mark('apply');
+          void timing.finish(activeViewTransition);
+        }
       });
     },
     onError: (msg) => {

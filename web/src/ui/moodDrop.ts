@@ -6,6 +6,8 @@ import {
   senseImageFile,
   senseSamplePlate,
 } from '../engine/imageMood';
+import { nextPaint } from './nextPaint';
+import { startSteerTiming, type SteerTiming } from './steerTiming';
 
 export interface SensedMoodPayload extends ImageMoodResult {
   thumbDataUrl: string;
@@ -18,7 +20,11 @@ export interface MoodDropOptions {
   overlayEl: HTMLElement;
   dockPickBtn: HTMLButtonElement;
   fileInput: HTMLInputElement;
-  onMoodSensed: (payload: SensedMoodPayload, anchorEl?: HTMLElement | null) => void;
+  onMoodSensed: (
+    payload: SensedMoodPayload,
+    anchorEl?: HTMLElement | null,
+    timing?: SteerTiming | null
+  ) => void;
   /** Runs `task` as a steer: under the loading indicator, and superseded by later choices. */
   runSteer: (task: (superseded: () => boolean) => Promise<void>) => Promise<void>;
   onError?: (message: string) => void;
@@ -59,7 +65,7 @@ export class MoodDropController {
   private readonly overlayEl: HTMLElement;
   private readonly dockPickBtn: HTMLButtonElement;
   private readonly fileInput: HTMLInputElement;
-  private readonly onMoodSensed: (payload: SensedMoodPayload, anchorEl?: HTMLElement | null) => void;
+  private readonly onMoodSensed: MoodDropOptions['onMoodSensed'];
   private readonly runSteer: MoodDropOptions['runSteer'];
   private readonly onError?: (message: string) => void;
 
@@ -305,15 +311,24 @@ export class MoodDropController {
   }
 
   public triggerSamplePlate(plateId: SamplePlateId, anchorEl?: HTMLElement | null): void {
-    const sensed = senseSamplePlate(plateId);
-    const cachedThumb = this.plateDataUrls.get(plateId) || sensed.thumbDataUrl;
-    const payload: SensedMoodPayload = {
-      ...sensed,
-      thumbDataUrl: cachedThumb,
-      plateId,
-    };
-    this.setActiveMood(payload);
-    this.onMoodSensed(payload, anchorEl);
+    void this.runSteer(async (superseded) => {
+      const timing = startSteerTiming('plate');
+      // Sensing blocks, so the loading indicator has to paint first.
+      await nextPaint();
+      if (superseded()) return;
+      timing?.mark('bar');
+      const sensed = senseSamplePlate(plateId);
+      timing?.mark('sense');
+      const cachedThumb = this.plateDataUrls.get(plateId) || sensed.thumbDataUrl;
+      const payload: SensedMoodPayload = {
+        ...sensed,
+        thumbDataUrl: cachedThumb,
+        plateId,
+      };
+      this.setActiveMood(payload);
+      timing?.mark('readout');
+      this.onMoodSensed(payload, anchorEl, timing);
+    });
   }
 
   private async processImageFile(file: File, anchorEl?: HTMLElement | null): Promise<void> {
@@ -323,11 +338,14 @@ export class MoodDropController {
     try {
       // Decoding a large photo is slow too, so the steer starts before it.
       await this.runSteer(async (superseded) => {
+        const timing = startSteerTiming('file');
         const sensed = await senseImageFile(file);
         if (superseded()) return;
+        timing?.mark('sense');
         const payload: SensedMoodPayload = { ...sensed };
         this.setActiveMood(payload);
-        this.onMoodSensed(payload, anchorEl);
+        timing?.mark('readout');
+        this.onMoodSensed(payload, anchorEl, timing);
       });
     } catch (err) {
       console.error('[Cambium] Failed to sense image mood:', err);
