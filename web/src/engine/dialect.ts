@@ -103,6 +103,10 @@ export const DELTA_EMB_DIM = 384;
 // - 0.27..0.58: smooth cubic Hermite ramp to full fast-weight readout
 export const DIALECT_SIM_FLOOR = 0.27;
 export const DIALECT_SIM_CEIL = 0.58;
+// A narrow prompt normally just nudges the current look; this close to a taught phrase it
+// recalls that look instead. Measured: plurals and rewordings score 0.79-0.98, while a nudge
+// like "more spacious" against "spacious gallery" reaches only 0.62.
+export const DIALECT_RECALL_SIM = 0.75;
 
 export function cosineDot(a: Float32Array, b: Float32Array): number {
   const n = Math.min(a.length, b.length);
@@ -585,6 +589,13 @@ export class PersonalDialectStore {
 
   public apply(baseGenome: CambiumGenome, promptEmbedding: Float32Array): DialectApplication {
     return applyDialectMemory(baseGenome, promptEmbedding, this.rules, this.compiled);
+  }
+
+  /** Whether this prompt is close enough to a taught phrase to bring its look back. */
+  public recalls(promptEmbedding: Float32Array): boolean {
+    return this.rules.some(
+      (r) => r.enabled && r.embedding && cosineDot(promptEmbedding, r.embedding) >= DIALECT_RECALL_SIM
+    );
   }
 
   /** Score every rule's similarity against the active prompt embedding for live UI readouts. */

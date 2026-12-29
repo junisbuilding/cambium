@@ -402,6 +402,20 @@ function mountApp(): void {
     refreshDialectUi();
   };
 
+  // The model's own answer to a phrase from a fixed base: what an image-taught rule is
+  // measured against, and where a recall starts, so repeating a phrase cannot stack offsets.
+  const fromFixedBase = (
+    engine: NonNullable<typeof neuralEngine>,
+    embedding: Float32Array,
+    reroll = false
+  ) =>
+    engine.evolveFromEmbedding(
+      embedding,
+      GOLDEN_ANCHORS[0].genome,
+      reroll ? undefined : 42,
+      reroll ? 0.95 : 0.0
+    );
+
   const reapplyDialectToActive = () => {
     if (!lastDialectContext) {
       activeDialectMatches = [];
@@ -739,9 +753,16 @@ function mountApp(): void {
         }
         const isBroadMood = !isQuickNudge && activeGateCount >= Math.round(res.gate.length * 0.45);
 
+        // A narrow prompt naming a taught look recalls it rather than nudging the current one.
+        const isRecall = !isBroadMood && dialectStore.recalls(res.embedding);
+        const usesDialect = isBroadMood || isReroll || isRecall;
+
         let targetGenome = res.genome;
-        if (isBroadMood || isReroll) {
-          const rawModelGenome = cloneGenome(res.genome);
+        if (usesDialect) {
+          if (isRecall) manualPolarityOverride = null;
+          const rawModelGenome = cloneGenome(
+            isRecall ? fromFixedBase(neuralEngine, res.embedding, isReroll).genome : res.genome
+          );
           lastDialectContext = {
             prompt: clean,
             embedding: res.embedding,
@@ -775,7 +796,7 @@ function mountApp(): void {
         const backendTag = res.backend === 'webgpu' ? 'local GPU' : 'local CPU';
         engineBadgeText.textContent = `${Math.round(res.latencyMs)} ms · ${backendTag}`;
         pushRing(ringLabel, targetGenome);
-        if (!isBroadMood && !isReroll) {
+        if (!usesDialect) {
           evaluatePendingTeach(targetGenome);
         } else {
           refreshDialectUi();
