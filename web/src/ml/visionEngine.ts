@@ -3,6 +3,7 @@ import {
   f16ToF32,
   sliceF16AsF32,
   sliceF32,
+  sliceI8,
   sliceU8,
 } from './weights';
 
@@ -10,7 +11,7 @@ export interface VisionMeta {
   model: string;
   binFile: string;
   quant: 'i4_g32';
-  bridgeQuant: 'f16_w';
+  bridgeQuant: 'f16_w' | 'i8_row';
   groupSize: number;
   imgSize: number;
   patchSize: number;
@@ -221,6 +222,23 @@ function linearF32Vec(
   }
 }
 
+function linearI8Vec(
+  input: Float32Array,
+  inDim: number,
+  outDim: number,
+  wq: Int8Array,
+  scales: Float32Array,
+  b: Float32Array,
+  out: Float32Array
+): void {
+  for (let o = 0; o < outDim; o++) {
+    const wOff = o * inDim;
+    let dot = 0;
+    for (let k = 0; k < inDim; k++) dot += input[k] * wq[wOff + k];
+    out[o] = dot * scales[o] + b[o];
+  }
+}
+
 export class CpuVisionEngine {
   private m: BinaryPackManifest<VisionMeta>;
   private buf: ArrayBuffer;
@@ -337,14 +355,39 @@ export class CpuVisionEngine {
       pooled[H + d] = sum / numPatches;
     }
 
-    // Bridge MLP (fp16 weights) -> L2 normalize
+    // Bridge MLP (i8_row or fp16 weights) -> L2 normalize
     const bHid = new Float32Array(embDim);
-    linearF32Vec(pooled, H * 2, embDim, this.getF16('bridge.fc1.w'), sliceF32(this.buf, this.m, 'bridge.fc1.b'), bHid);
+    const useI8Bridge = this.m.meta.bridgeQuant === 'i8_row';
+    if (useI8Bridge) {
+      linearI8Vec(
+        pooled,
+        H * 2,
+        embDim,
+        sliceI8(this.buf, this.m, 'bridge.fc1.w.q'),
+        sliceF32(this.buf, this.m, 'bridge.fc1.w.scale'),
+        sliceF32(this.buf, this.m, 'bridge.fc1.b'),
+        bHid
+      );
+    } else {
+      linearF32Vec(pooled, H * 2, embDim, this.getF16('bridge.fc1.w'), sliceF32(this.buf, this.m, 'bridge.fc1.b'), bHid);
+    }
     layerNormRow(bHid, 0, bHid, 0, embDim, sliceF32(this.buf, this.m, 'bridge.ln1.w'), sliceF32(this.buf, this.m, 'bridge.ln1.b'), 1e-5);
     for (let i = 0; i < embDim; i++) bHid[i] = silu(bHid[i]);
 
     const emb = new Float32Array(embDim);
-    linearF32Vec(bHid, embDim, embDim, this.getF16('bridge.fc2.w'), sliceF32(this.buf, this.m, 'bridge.fc2.b'), emb);
+    if (useI8Bridge) {
+      linearI8Vec(
+        bHid,
+        embDim,
+        embDim,
+        sliceI8(this.buf, this.m, 'bridge.fc2.w.q'),
+        sliceF32(this.buf, this.m, 'bridge.fc2.w.scale'),
+        sliceF32(this.buf, this.m, 'bridge.fc2.b'),
+        emb
+      );
+    } else {
+      linearF32Vec(bHid, embDim, embDim, this.getF16('bridge.fc2.w'), sliceF32(this.buf, this.m, 'bridge.fc2.b'), emb);
+    }
     let normSq = 0;
     for (let i = 0; i < embDim; i++) normSq += emb[i] * emb[i];
     const invNorm = 1.0 / Math.max(1e-12, Math.sqrt(normSq));
@@ -610,6 +653,25 @@ fn linear_f16(@builtin(global_invocation_id) gid: vec3<u32>) {
   arena[P.p1 + o] = acc;
 }
 
+// Kernel 6b: Bridge row-wise signed int8 linear (1D vector matvec)
+// p0=inOff, p1=outOff, p2=inDim, p3=outDim, p4=wQByteOff, p5=scaleWordOff, p6=bWordOff
+@compute @workgroup_size(64)
+fn linear_i8(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let o = gid.x;
+  let out_dim = P.p3;
+  if (o >= out_dim) { return; }
+  let in_dim = P.p2;
+  let row_byte = P.p4 + o * in_dim;
+  var dot_sum = 0.0;
+  for (var k = 0u; k < in_dim; k += 1u) {
+    let idx = row_byte + k;
+    let word = weights_u32[idx >> 2u];
+    let q = bitcast<i32>(word << (24u - 8u * (idx & 3u))) >> 24u;
+    dot_sum += arena[P.p0 + k] * f32(q);
+  }
+  arena[P.p1 + o] = dot_sum * w_f32(P.p5 + o) + w_f32(P.p6 + o);
+}
+
 // Kernel 7: L2 Normalize vector in-place
 // p0=xOff, p1=dim
 @compute @workgroup_size(64)
@@ -654,6 +716,7 @@ export class WebGpuVisionEngine {
   private pMha: GPUComputePipeline;
   private pPool: GPUComputePipeline;
   private pLinearF16: GPUComputePipeline;
+  private pLinearI8: GPUComputePipeline;
   private pL2: GPUComputePipeline;
 
   /** Settles when the latest queued encode does. */
@@ -736,6 +799,7 @@ export class WebGpuVisionEngine {
     this.pMha = mk('vit_mha_sdpa');
     this.pPool = mk('vit_pool_cls_mean');
     this.pLinearF16 = mk('linear_f16');
+    this.pLinearI8 = mk('linear_i8');
     this.pL2 = mk('l2_norm');
 
     this.bindGroup = device.createBindGroup({
@@ -764,6 +828,12 @@ export class WebGpuVisionEngine {
     const spec = this.m.tensors[name];
     if (!spec) throw new Error(`Missing vision tensor ${name}`);
     return spec.byteOffset >>> 2;
+  }
+
+  private wBytes(name: string): number {
+    const spec = this.m.tensors[name];
+    if (!spec) throw new Error(`Missing vision tensor ${name}`);
+    return spec.byteOffset;
   }
 
   /**
@@ -834,12 +904,22 @@ export class WebGpuVisionEngine {
       pushOp(this.pLinearI4, ceil64(H), T, [this.offFfn, this.offX, FFN, H, this.w(`${p}.ff2.w.q`), this.w(`${p}.ff2.w.scale`), this.w(`${p}.ff2.b`), 2]);
     }
 
-    // 3. Final LN -> [CLS, mean_patches] pool -> fp16 Bridge -> L2 norm
+    // 3. Final LN -> [CLS, mean_patches] pool -> Bridge (i8_row or f16) -> L2 norm
     pushOp(this.pLn, T, 1, [this.offX, this.offX, H, this.w('ln_final.w'), this.w('ln_final.b'), 0, 0, 0], [EPS, 0, 0, 0]);
     pushOp(this.pPool, ceil64(H), 1, [this.offX, this.offPooled, T, H, 0, 0, 0, 0]);
-    pushOp(this.pLinearF16, ceil64(embDim), 1, [this.offPooled, this.offBridgeHid, H * 2, embDim, this.w('bridge.fc1.w'), this.w('bridge.fc1.b'), 0, 0]);
-    pushOp(this.pLn, 1, 1, [this.offBridgeHid, this.offBridgeHid, embDim, this.w('bridge.ln1.w'), this.w('bridge.ln1.b'), 1, 0, 0], [1e-5, 0, 0, 0]);
-    pushOp(this.pLinearF16, ceil64(embDim), 1, [this.offBridgeHid, this.offEmb, embDim, embDim, this.w('bridge.fc2.w'), this.w('bridge.fc2.b'), 0, 0]);
+    if (this.m.meta.bridgeQuant === 'i8_row') {
+      pushOp(this.pLinearI8, ceil64(embDim), 1, [
+        this.offPooled, this.offBridgeHid, H * 2, embDim, this.wBytes('bridge.fc1.w.q'), this.w('bridge.fc1.w.scale'), this.w('bridge.fc1.b'), 0,
+      ]);
+      pushOp(this.pLn, 1, 1, [this.offBridgeHid, this.offBridgeHid, embDim, this.w('bridge.ln1.w'), this.w('bridge.ln1.b'), 1, 0, 0], [1e-5, 0, 0, 0]);
+      pushOp(this.pLinearI8, ceil64(embDim), 1, [
+        this.offBridgeHid, this.offEmb, embDim, embDim, this.wBytes('bridge.fc2.w.q'), this.w('bridge.fc2.w.scale'), this.w('bridge.fc2.b'), 0,
+      ]);
+    } else {
+      pushOp(this.pLinearF16, ceil64(embDim), 1, [this.offPooled, this.offBridgeHid, H * 2, embDim, this.w('bridge.fc1.w'), this.w('bridge.fc1.b'), 0, 0]);
+      pushOp(this.pLn, 1, 1, [this.offBridgeHid, this.offBridgeHid, embDim, this.w('bridge.ln1.w'), this.w('bridge.ln1.b'), 1, 0, 0], [1e-5, 0, 0, 0]);
+      pushOp(this.pLinearF16, ceil64(embDim), 1, [this.offBridgeHid, this.offEmb, embDim, embDim, this.w('bridge.fc2.w'), this.w('bridge.fc2.b'), 0, 0]);
+    }
     pushOp(this.pL2, 1, 1, [this.offEmb, embDim, 0, 0, 0, 0, 0, 0]);
 
     this.device.queue.writeBuffer(this.uniformBuf, 0, new Uint32Array(this.uniformCpu, 0, nextSlot * UNIFORM_STRIDE_U32));

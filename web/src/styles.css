@@ -2585,6 +2585,34 @@ body {
   gap: 0.4rem;
 }
 
+.sdb-img-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.6rem;
+  width: 100%;
+}
+
+.sdb-input {
+  flex: 1 1 8.5rem;
+  min-width: 7rem;
+  max-width: 14rem;
+  padding: 0.24rem 0.52rem;
+  border-radius: var(--radius-sm);
+  border: max(1px, var(--border-w)) solid var(--border);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-variation-settings: var(--fvs-mono);
+  font-size: 0.72rem;
+}
+
+.sdb-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
 .sdb-btn {
   padding: 0.32rem 0.68rem;
   border-radius: var(--radius-sm);
@@ -2761,6 +2789,27 @@ body {
   align-items: baseline;
   justify-content: space-between;
   gap: 0.3rem 0.6rem;
+}
+
+.dp-rule-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.dp-src-badge {
+  padding: 0.04rem 0.3rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in oklch, var(--accent) 45%, var(--border));
+  background: color-mix(in oklch, var(--accent) 10%, transparent);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-variation-settings: var(--fvs-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  flex-shrink: 0;
 }
 
 .dp-rule-prompt {

@@ -17,6 +17,8 @@ export interface SparseGenomeDelta {
   accentHueDeltaDeg?: number;
 }
 
+export type DialectRuleSource = 'text' | 'image';
+
 export interface DialectRule {
   id: string;
   prompt: string;
@@ -24,6 +26,10 @@ export interface DialectRule {
   summary: string[];
   enabled: boolean;
   createdAt: number;
+  /** Origin of this preference (text prompt edit vs dropped image mood). */
+  source?: DialectRuleSource;
+  /** Optional display name of the source image when `source === 'image'`. */
+  sourceLabel?: string;
   /** Runtime-computed 384-dim L2-normalized semantic embedding (re-hydrated on load). */
   embedding?: Float32Array;
 }
@@ -35,6 +41,8 @@ export interface SerializedDialectRule {
   summary: string[];
   enabled: boolean;
   createdAt: number;
+  source?: DialectRuleSource;
+  sourceLabel?: string;
 }
 
 export interface DialectMatch {
@@ -407,13 +415,15 @@ export function applyDialectMemory(
  * they are reconstructed locally on load and re-compiled into M via Delta Rule).
  */
 export function serializeDialectRules(rules: readonly DialectRule[]): SerializedDialectRule[] {
-  return rules.map(({ id, prompt, delta, summary, enabled, createdAt }) => ({
+  return rules.map(({ id, prompt, delta, summary, enabled, createdAt, source, sourceLabel }) => ({
     id,
     prompt,
     delta,
     summary,
     enabled,
     createdAt,
+    ...(source === 'image' ? { source } : {}),
+    ...(source === 'image' && sourceLabel ? { sourceLabel } : {}),
   }));
 }
 
@@ -425,12 +435,100 @@ export function encodeDialectForHash(rules: readonly DialectRule[]): string {
     ...(r.delta.accentHueDeltaDeg !== undefined ? { a: r.delta.accentHueDeltaDeg } : {}),
     t: r.summary,
     ...(r.enabled ? {} : { e: 0 }),
+    ...(r.source === 'image' ? { src: 'i' as const } : {}),
+    ...(r.source === 'image' && r.sourceLabel ? { sl: r.sourceLabel.slice(0, 60) } : {}),
   }));
   const json = JSON.stringify(compact);
   const bytes = new TextEncoder().encode(json);
   let bin = '';
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function sanitizeDeltaObject(raw: unknown): SparseGenomeDelta | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const validKeys = new Set<string>(GENOME_KEYS);
+  const scalars: Partial<Record<keyof CambiumGenome, number>> = {};
+  if (obj.scalars && typeof obj.scalars === 'object') {
+    for (const [k, v] of Object.entries(obj.scalars as Record<string, unknown>)) {
+      if (validKeys.has(k) && typeof v === 'number' && Number.isFinite(v)) {
+        scalars[k as keyof CambiumGenome] = clamp(v, -2, 2);
+      }
+    }
+  }
+  const bgHueDeltaDeg =
+    typeof obj.bgHueDeltaDeg === 'number' && Number.isFinite(obj.bgHueDeltaDeg)
+      ? clamp(obj.bgHueDeltaDeg, -180, 180)
+      : undefined;
+  const accentHueDeltaDeg =
+    typeof obj.accentHueDeltaDeg === 'number' && Number.isFinite(obj.accentHueDeltaDeg)
+      ? clamp(obj.accentHueDeltaDeg, -180, 180)
+      : undefined;
+  if (
+    Object.keys(scalars).length === 0 &&
+    bgHueDeltaDeg === undefined &&
+    accentHueDeltaDeg === undefined
+  ) {
+    return null;
+  }
+  return {
+    scalars,
+    ...(bgHueDeltaDeg !== undefined ? { bgHueDeltaDeg } : {}),
+    ...(accentHueDeltaDeg !== undefined ? { accentHueDeltaDeg } : {}),
+  };
+}
+
+/**
+ * Parses and validates a portable JSON Personal Dialect pack (either the full
+ * `{ format: 'cambium-personal-dialect', rules: [...] }` envelope or a bare array).
+ */
+export function parseDialectJson(rawJson: string): SerializedDialectRule[] {
+  const parsed = JSON.parse(rawJson) as unknown;
+  let list: unknown[];
+  if (Array.isArray(parsed)) {
+    list = parsed;
+  } else if (
+    parsed &&
+    typeof parsed === 'object' &&
+    Array.isArray((parsed as Record<string, unknown>).rules)
+  ) {
+    list = (parsed as Record<string, unknown>).rules as unknown[];
+  } else {
+    throw new Error('Expected a Cambium dialect JSON object with a "rules" array.');
+  }
+
+  const out: SerializedDialectRule[] = [];
+  const now = Date.now();
+  for (let i = 0; i < list.length && out.length < 24; i++) {
+    const item = list[i];
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.prompt !== 'string' || rec.prompt.trim().length === 0) continue;
+    const delta = sanitizeDeltaObject(rec.delta);
+    if (!delta) continue;
+    const source: DialectRuleSource | undefined = rec.source === 'image' ? 'image' : undefined;
+    const sourceLabel =
+      source === 'image' && typeof rec.sourceLabel === 'string' && rec.sourceLabel.trim().length > 0
+        ? rec.sourceLabel.trim().slice(0, 60)
+        : undefined;
+    out.push({
+      id:
+        typeof rec.id === 'string' && rec.id.trim().length > 0
+          ? rec.id.trim().slice(0, 64)
+          : `imported-${i}-${now}`,
+      prompt: rec.prompt.trim().slice(0, 80),
+      delta,
+      summary: Array.isArray(rec.summary)
+        ? rec.summary.filter((x): x is string => typeof x === 'string').slice(0, 3)
+        : [],
+      enabled: rec.enabled !== false,
+      createdAt: typeof rec.createdAt === 'number' && Number.isFinite(rec.createdAt) ? rec.createdAt : now,
+      ...(source ? { source } : {}),
+      ...(sourceLabel ? { sourceLabel } : {}),
+    });
+  }
+  return out;
 }
 
 export function decodeDialectFromHash(encoded: string): SerializedDialectRule[] {
@@ -447,6 +545,8 @@ export function decodeDialectFromHash(encoded: string): SerializedDialectRule[] 
     a?: number;
     t?: string[];
     e?: number;
+    src?: 'i';
+    sl?: string;
   }>;
   if (!Array.isArray(parsed)) return [];
   const validKeys = new Set<string>(GENOME_KEYS);
@@ -462,6 +562,7 @@ export function decodeDialectFromHash(encoded: string): SerializedDialectRule[] 
           }
         }
       }
+      const isImage = item.src === 'i';
       return {
         id: `shared-${idx}-${Date.now()}`,
         prompt: item.p.trim().slice(0, 80),
@@ -479,6 +580,10 @@ export function decodeDialectFromHash(encoded: string): SerializedDialectRule[] 
           : [],
         enabled: item.e !== 0,
         createdAt: Date.now(),
+        ...(isImage ? { source: 'image' as const } : {}),
+        ...(isImage && typeof item.sl === 'string' && item.sl.trim().length > 0
+          ? { sourceLabel: item.sl.trim().slice(0, 60) }
+          : {}),
       };
     });
 }
@@ -518,11 +623,17 @@ export class PersonalDialectStore {
     prompt: string,
     embedding: Float32Array,
     delta: SparseGenomeDelta,
-    summary: string[]
+    summary: string[],
+    meta?: { source?: DialectRuleSource; sourceLabel?: string }
   ): DialectRule {
     const clean = prompt.trim();
     const norm = clean.toLowerCase();
     const existingIdx = this.rules.findIndex((r) => r.prompt.toLowerCase() === norm);
+    const source = meta?.source === 'image' ? 'image' : undefined;
+    const sourceLabel =
+      source === 'image' && meta?.sourceLabel?.trim()
+        ? meta.sourceLabel.trim().slice(0, 60)
+        : undefined;
     const rule: DialectRule = {
       id:
         existingIdx >= 0
@@ -533,6 +644,8 @@ export class PersonalDialectStore {
       summary,
       enabled: true,
       createdAt: Date.now(),
+      ...(source ? { source } : {}),
+      ...(sourceLabel ? { sourceLabel } : {}),
       embedding,
     };
     if (existingIdx >= 0) {
@@ -616,7 +729,7 @@ export class PersonalDialectStore {
     return JSON.stringify(
       {
         format: 'cambium-personal-dialect',
-        version: 2,
+        version: 3,
         memory: 'gated-delta-rule-31x384',
         rules: serializeDialectRules(this.rules),
       },

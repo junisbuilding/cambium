@@ -7,10 +7,22 @@ export interface PendingDialectTeach {
   changedCount: number;
 }
 
+export interface ActiveImageDialectTeach {
+  label: string;
+  suggestedPhrase: string;
+}
+
+export interface DialectImportResult {
+  imported?: number;
+  total?: number;
+  error?: string;
+}
+
 export interface DialectUiState {
   rules: readonly DialectRule[];
   memoryStats: DeltaMemoryStats;
   pendingTeach: PendingDialectTeach | null;
+  activeImageTeach: ActiveImageDialectTeach | null;
   activeMatches: readonly DialectMatch[];
   activePrompt: string;
   ruleScores: Map<string, { similarity: number; weight: number }>;
@@ -22,6 +34,7 @@ export interface DialectUiState {
 export interface DialectPanelCallbacks {
   onSavePending: () => void;
   onDismissPending: () => void;
+  onTeachFromImage: (phrase: string) => void;
   onToggleRule: (id: string) => void;
   onRemoveRule: (id: string) => void;
   onClearAll: () => void;
@@ -30,6 +43,8 @@ export interface DialectPanelCallbacks {
   onCompareBaseEnd: () => void;
   onShareLink: () => Promise<boolean>;
   onCopyJson: () => Promise<boolean>;
+  onExportJsonFile: () => void;
+  onImportJsonText: (rawJson: string) => Promise<DialectImportResult>;
 }
 
 function escapeHtml(s: string): string {
@@ -130,6 +145,44 @@ export class DialectPanelController {
       return;
     }
 
+    if (state.activeImageTeach && state.modelReady) {
+      const { label, suggestedPhrase } = state.activeImageTeach;
+      const matchHtml =
+        state.activeMatches.length > 0
+          ? `<button type="button" class="sdb-btn" data-action="compare-base">Hold for base</button>`
+          : '';
+      this.specimenBarEl.dataset.mode = 'teach-image';
+      this.specimenBarEl.innerHTML = `
+        <form class="sdb-img-form" data-action="image-teach-form">
+          <span class="sdb-text">
+            Teach <strong>“${escapeHtml(truncatePrompt(label, 22))}”</strong> as
+          </span>
+          <input
+            type="text"
+            class="sdb-input"
+            data-role="image-phrase"
+            value="${escapeHtml(suggestedPhrase)}"
+            placeholder="e.g. my editorial"
+            maxlength="64"
+            aria-label="Style phrase for this image mood"
+          />
+          <div class="sdb-actions">
+            <button type="submit" class="sdb-btn sdb-btn--primary">Save vibe</button>
+            ${matchHtml}
+          </div>
+        </form>
+      `;
+      const form = this.specimenBarEl.querySelector<HTMLFormElement>('[data-action="image-teach-form"]');
+      const input = this.specimenBarEl.querySelector<HTMLInputElement>('[data-role="image-phrase"]');
+      form?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const phrase = (input?.value ?? '').trim() || suggestedPhrase;
+        if (phrase) this.cb.onTeachFromImage(phrase);
+      });
+      this.bindCompareButton(this.specimenBarEl.querySelector<HTMLButtonElement>('[data-action="compare-base"]'), 'Hold for base');
+      return;
+    }
+
     if (state.activeMatches.length > 0) {
       const top = state.activeMatches[0];
       const pct = Math.round(top.similarity * 100);
@@ -146,45 +199,81 @@ export class DialectPanelController {
           </button>
         </div>
       `;
-      const cmpBtn = this.specimenBarEl.querySelector<HTMLButtonElement>('[data-action="compare-base"]');
-      if (cmpBtn) {
-        const start = () => {
-          if (this.comparingBase) return;
-          this.comparingBase = true;
-          cmpBtn.dataset.active = 'true';
-          cmpBtn.textContent = 'Showing base model';
-          this.cb.onCompareBaseStart();
-        };
-        const end = () => {
-          if (!this.comparingBase) return;
-          this.comparingBase = false;
-          cmpBtn.dataset.active = 'false';
-          cmpBtn.textContent = 'Hold for base model';
-          this.cb.onCompareBaseEnd();
-        };
-        cmpBtn.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          cmpBtn.setPointerCapture(e.pointerId);
-          start();
-        });
-        cmpBtn.addEventListener('pointerup', end);
-        cmpBtn.addEventListener('pointercancel', end);
-        cmpBtn.addEventListener('lostpointercapture', end);
-        cmpBtn.addEventListener('keydown', (e) => {
-          if (e.key === ' ' || e.key === 'Enter') {
-            e.preventDefault();
-            start();
-          }
-        });
-        cmpBtn.addEventListener('keyup', (e) => {
-          if (e.key === ' ' || e.key === 'Enter') end();
-        });
-      }
+      this.bindCompareButton(
+        this.specimenBarEl.querySelector<HTMLButtonElement>('[data-action="compare-base"]'),
+        'Hold for base model'
+      );
       return;
     }
 
     this.specimenBarEl.dataset.mode = 'hidden';
     this.specimenBarEl.innerHTML = '';
+  }
+
+  private bindCompareButton(cmpBtn: HTMLButtonElement | null, idleLabel: string): void {
+    if (!cmpBtn) return;
+    const start = () => {
+      if (this.comparingBase) return;
+      this.comparingBase = true;
+      cmpBtn.dataset.active = 'true';
+      cmpBtn.textContent = 'Showing base model';
+      this.cb.onCompareBaseStart();
+    };
+    const end = () => {
+      if (!this.comparingBase) return;
+      this.comparingBase = false;
+      cmpBtn.dataset.active = 'false';
+      cmpBtn.textContent = idleLabel;
+      this.cb.onCompareBaseEnd();
+    };
+    cmpBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      cmpBtn.setPointerCapture(e.pointerId);
+      start();
+    });
+    cmpBtn.addEventListener('pointerup', end);
+    cmpBtn.addEventListener('pointercancel', end);
+    cmpBtn.addEventListener('lostpointercapture', end);
+    cmpBtn.addEventListener('keydown', (e) => {
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        start();
+      }
+    });
+    cmpBtn.addEventListener('keyup', (e) => {
+      if (e.key === ' ' || e.key === 'Enter') end();
+    });
+  }
+
+  private bindImportControl(
+    triggerBtn: HTMLButtonElement | null,
+    fileInput: HTMLInputElement | null,
+    idleLabel: string
+  ): void {
+    if (!triggerBtn || !fileInput) return;
+    triggerBtn.addEventListener('click', () => {
+      fileInput.value = '';
+      fileInput.click();
+    });
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const res = await this.cb.onImportJsonText(text);
+        if (res.error) {
+          triggerBtn.textContent = res.error;
+        } else {
+          const n = res.imported ?? 0;
+          triggerBtn.textContent = `Loaded ${n} rule${n === 1 ? '' : 's'}!`;
+        }
+      } catch {
+        triggerBtn.textContent = 'Read failed';
+      }
+      setTimeout(() => {
+        if (triggerBtn.isConnected) triggerBtn.textContent = idleLabel;
+      }, 2200);
+    });
   }
 
   private renderSectionPanel(state: DialectUiState): void {
@@ -213,11 +302,10 @@ export class DialectPanelController {
           <li>
             <span>Run a mood like</span>
             <button type="button" class="dp-chip" data-dp-prompt="editorial">“editorial”</button>
-            <span>or</span>
-            <button type="button" class="dp-chip" data-dp-prompt="minimalist">“minimalist”</button>
+            <span>or drop an image above.</span>
           </li>
           <li>
-            <span>Refine it with a quick nudge (<code>sharper</code>, <code>warmer</code>, <code>Dark</code>) or Inspector sliders, then click <strong>Remember</strong>.</span>
+            <span>Refine with quick nudges (<code>sharper</code>, <code>warmer</code>, <code>Dark</code>) or Inspector sliders, or name a dropped image’s vibe and click <strong>Save</strong>.</span>
           </li>
           <li>
             <span>Test zero-backprop transfer on a nearby prompt like</span>
@@ -226,6 +314,13 @@ export class DialectPanelController {
             <button type="button" class="dp-chip" data-dp-prompt="monograph">“monograph”</button>
           </li>
         </ol>
+        <div class="dp-foot">
+          <span class="dp-foot-label">Have a saved pack?</span>
+          <div class="dp-util-row">
+            <input type="file" accept="application/json,.json" data-dp-import-input hidden />
+            <button type="button" class="dp-util" data-dp-action="import-json">Import .json</button>
+          </div>
+        </div>
       `;
 
       this.sectionEl.querySelector('[data-dp-action="remember"]')?.addEventListener('click', () => {
@@ -237,6 +332,11 @@ export class DialectPanelController {
           if (p) this.cb.onRunPrompt(p, btn);
         });
       });
+      this.bindImportControl(
+        this.sectionEl.querySelector<HTMLButtonElement>('[data-dp-action="import-json"]'),
+        this.sectionEl.querySelector<HTMLInputElement>('[data-dp-import-input]'),
+        'Import .json'
+      );
       return;
     }
 
@@ -265,6 +365,10 @@ export class DialectPanelController {
             ? rule.summary.join(' · ')
             : `${dimCount} token${dimCount === 1 ? '' : 's'}`;
         const mlSuffix = isMl ? ` · Δ${dimCount}d` : '';
+        const srcBadge =
+          rule.source === 'image'
+            ? `<span class="dp-src-badge" title="Taught from image${rule.sourceLabel ? `: ${escapeHtml(rule.sourceLabel)}` : ''}">img</span>`
+            : '';
 
         return `
           <div class="dp-rule" data-enabled="${rule.enabled}">
@@ -273,9 +377,12 @@ export class DialectPanelController {
             </button>
             <div class="dp-rule-main">
               <div class="dp-rule-top">
-                <button type="button" class="dp-rule-prompt" data-dp-prompt="${escapeHtml(rule.prompt)}" title="Run “${escapeHtml(rule.prompt)}”">
-                  “${escapeHtml(rule.prompt)}”
-                </button>
+                <span class="dp-rule-head">
+                  <button type="button" class="dp-rule-prompt" data-dp-prompt="${escapeHtml(rule.prompt)}" title="Run “${escapeHtml(rule.prompt)}”">
+                    “${escapeHtml(rule.prompt)}”
+                  </button>
+                  ${srcBadge}
+                </span>
                 ${simBadge}
               </div>
               <div class="dp-rule-tags">${escapeHtml(tags)}${escapeHtml(mlSuffix)}</div>
@@ -324,7 +431,10 @@ export class DialectPanelController {
           <button type="button" class="dp-chip dp-chip--control" data-dp-prompt="${escapeHtml(controlPrompt)}" title="Unrelated control prompt (should stay untouched)">“${escapeHtml(controlPrompt)}”</button>
         </div>
         <div class="dp-util-row">
+          <input type="file" accept="application/json,.json" data-dp-import-input hidden />
           <button type="button" class="dp-util" data-dp-action="share">Share link</button>
+          <button type="button" class="dp-util" data-dp-action="export-json">Export .json</button>
+          <button type="button" class="dp-util" data-dp-action="import-json">Import .json</button>
           <button type="button" class="dp-util" data-dp-action="copy-json">Copy JSON</button>
           <button type="button" class="dp-util" data-dp-action="clear">Clear</button>
         </div>
@@ -359,6 +469,19 @@ export class DialectPanelController {
       shareBtn.textContent = ok ? 'Link copied!' : 'URL updated';
       setTimeout(() => (shareBtn.textContent = 'Share link'), 1800);
     });
+
+    const exportBtn = this.sectionEl.querySelector<HTMLButtonElement>('[data-dp-action="export-json"]');
+    exportBtn?.addEventListener('click', () => {
+      this.cb.onExportJsonFile();
+      exportBtn.textContent = 'Saved .json!';
+      setTimeout(() => (exportBtn.textContent = 'Export .json'), 1800);
+    });
+
+    this.bindImportControl(
+      this.sectionEl.querySelector<HTMLButtonElement>('[data-dp-action="import-json"]'),
+      this.sectionEl.querySelector<HTMLInputElement>('[data-dp-import-input]'),
+      'Import .json'
+    );
 
     const jsonBtn = this.sectionEl.querySelector<HTMLButtonElement>('[data-dp-action="copy-json"]');
     jsonBtn?.addEventListener('click', async () => {

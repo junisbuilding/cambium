@@ -12,6 +12,7 @@ import {
   decodeDialectFromHash,
   encodeDialectForHash,
   extractSparseDelta,
+  parseDialectJson,
 } from './engine/dialect';
 import { CambiumGenome, cloneGenome } from './engine/genome';
 import { interpretPromptPreview } from './engine/heuristicNudger';
@@ -370,11 +371,31 @@ function mountApp(): void {
     }
   });
 
+  const suggestPhraseForImage = (label: string): string => {
+    const clean = label
+      .replace(/\.[a-z0-9]{2,5}$/i, '')
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!clean) return 'my look';
+    const lower = clean.toLowerCase();
+    if (lower.startsWith('img ') || lower.startsWith('pxl ') || lower.startsWith('dsc') || /^screenshot/i.test(lower)) {
+      return 'editorial';
+    }
+    return clean.slice(0, 32).toLowerCase();
+  };
+
   const refreshDialectUi = () => {
     dialectPanel?.render({
       rules: dialectStore.getRules(),
       memoryStats: dialectStore.getMemoryStats(),
       pendingTeach,
+      activeImageTeach: lastImageMood
+        ? {
+            label: lastImageMood.label,
+            suggestedPhrase: suggestPhraseForImage(lastImageMood.label),
+          }
+        : null,
       activeMatches: activeDialectMatches,
       activePrompt: lastPrompt,
       ruleScores: dialectStore.scoreAll(lastPromptEmbedding),
@@ -385,7 +406,9 @@ function mountApp(): void {
   };
 
   const evaluatePendingTeach = (editedGenome: CambiumGenome) => {
-    if (!lastDialectContext || pendingDismissed) {
+    // Image-sourced states are taught through the named "Save vibe" bar instead, so the
+    // rule is keyed by a re-encodable text phrase that survives reloads and share links.
+    if (!lastDialectContext || pendingDismissed || lastImageMood) {
       pendingTeach = null;
       refreshDialectUi();
       return;
@@ -613,9 +636,17 @@ function mountApp(): void {
         activeStateLabel.textContent = ring.label;
         statusDetail.textContent = ring.label;
         moodDrop.setActiveMood(ring.moodPayload ?? null);
+        lastImageMood = ring.moodPayload ?? null;
+        lastImageEmbedding = null;
+        lastDialectContext = null;
+        activeDialectMatches = [];
+        lastRawBaseForCompare = null;
+        pendingTeach = null;
+        justSavedPrompt = null;
         commitTransition(before, ring.genome, ring.label);
         inspector.setActiveAnchor(null);
         renderRings();
+        refreshDialectUi();
       });
       ringsBar.appendChild(dot);
     }
@@ -708,6 +739,7 @@ function mountApp(): void {
       lastBaseGenome = cloneGenome(base);
     }
 
+    const priorImageMood = lastImageMood;
     if (!isReroll) {
       lastImageMood = null;
       lastImageEmbedding = null;
@@ -785,6 +817,8 @@ function mountApp(): void {
           lastRawBaseForCompare = applied.matches.length > 0 ? rawModelGenome : null;
         } else {
           // Stateful nudge (e.g. "sharper", "warmer") refines the current prompt -> offer Remember!
+          // Nudging an image-sensed look keeps its image context so "Save vibe" captures the refinement.
+          if (!isReroll && priorImageMood) lastImageMood = priorImageMood;
           lastPromptEmbedding = res.embedding;
           activeDialectMatches = [];
           lastRawBaseForCompare = null;
@@ -1027,6 +1061,12 @@ function mountApp(): void {
         lastImageEmbedding = null;
 
         // Option B Hybrid: int4 DeiT-Tiny -> shared 384-dim space -> CambiumFlowModel + OKLCH Color Anchor
+        pendingTeach = null;
+        pendingDismissed = false;
+        justSavedPrompt = null;
+        activeDialectMatches = [];
+        lastRawBaseForCompare = null;
+
         await nextPaint();
         if (superseded()) return;
         timing?.mark('paint');
@@ -1058,10 +1098,20 @@ function mountApp(): void {
             timing?.mark('flow');
             const totalMs = payload.latencyMs + (performance.now() - t0);
             const fused = fuseVisionWithColorAnchor(flowRes.genome, payload, totalMs);
-            finalPayload = { ...fused, thumbDataUrl: payload.thumbDataUrl };
+            const rawImageGenome = cloneGenome(fused.genome);
+            const applied = dialectStore.apply(rawImageGenome, vis.embedding);
+            finalPayload = { ...fused, genome: applied.genome, thumbDataUrl: payload.thumbDataUrl };
             gate = flowRes.gate;
             lastSalienceDelta = flowRes.salienceDelta;
             lastImageEmbedding = vis.embedding;
+            lastPromptEmbedding = vis.embedding;
+            lastDialectContext = {
+              prompt: finalPayload.label,
+              embedding: vis.embedding,
+              rawModelGenome: rawImageGenome,
+            };
+            activeDialectMatches = applied.matches;
+            lastRawBaseForCompare = applied.matches.length > 0 ? rawImageGenome : null;
             moodDrop.setActiveMood(finalPayload);
           } catch (err) {
             console.warn('[CambiumVision] Falling back to perceptual mood heuristic:', err);
@@ -1077,7 +1127,10 @@ function mountApp(): void {
 
         const msText = finalPayload.latencyMs < 1 ? '<1 ms' : `${Math.round(finalPayload.latencyMs)} ms`;
         activeStateLabel.textContent = finalPayload.label;
-        statusDetail.textContent = `${finalPayload.summaryTags.slice(0, 3).join(' · ')} · ${msText}`;
+        statusDetail.textContent =
+          activeDialectMatches.length > 0
+            ? `Dialect · ${finalPayload.summaryTags.slice(0, 3).join(' · ')} · ${msText}`
+            : `${finalPayload.summaryTags.slice(0, 3).join(' · ')} · ${msText}`;
         if (finalPayload.engineMode === 'neural-hybrid' && visionEngine) {
           engineBadgeText.textContent = `${Math.round(finalPayload.latencyMs)} ms · vision ${visionEngine.backend === 'webgpu' ? 'GPU' : 'CPU'}`;
         }
@@ -1085,6 +1138,7 @@ function mountApp(): void {
 
         commitTransition(before, finalPayload.genome, finalPayload.label, gate, anchorEl);
         pushRing(finalPayload.label, finalPayload.genome, finalPayload);
+        refreshDialectUi();
         stretchtext.applySalience(
           salience.observePassive('image-mood', 'design', 'Sensed mood from an image', 0.14, 2),
           false,
@@ -1135,6 +1189,42 @@ function mountApp(): void {
       pendingDismissed = true;
       refreshDialectUi();
     },
+    onTeachFromImage: (rawPhrase: string) => {
+      const engine = neuralEngine;
+      const cleanPhrase = rawPhrase.trim();
+      if (!engine || !cleanPhrase) return;
+      // Snapshot what is on screen now; another steer may land while the bar paints.
+      const look = cloneGenome(settledTargetGenome);
+      const sourceLabel = lastImageMood?.label;
+      void whileBusy(async () => {
+        await nextPaint();
+        const emb = engine.encodePrompt(cleanPhrase);
+        const baseRes = fromFixedBase(engine, emb);
+        const { delta, summary, count } = extractSparseDelta(baseRes.genome, look);
+        if (count === 0) return;
+        dialectStore.upsertRule(cleanPhrase, emb, delta, summary, {
+          source: 'image',
+          sourceLabel,
+        });
+        justSavedPrompt = cleanPhrase;
+        pendingTeach = null;
+        pendingDismissed = false;
+        lastPromptEmbedding = emb;
+        lastDialectContext = {
+          prompt: cleanPhrase,
+          embedding: emb,
+          rawModelGenome: cloneGenome(baseRes.genome),
+        };
+        const applied = dialectStore.apply(baseRes.genome, emb);
+        activeDialectMatches = applied.matches;
+        lastRawBaseForCompare = cloneGenome(baseRes.genome);
+        refreshDialectUi();
+        stretchtext.applySalience(
+          salience.observeAction('ml', 'Taught personal dialect from image mood', 0.18),
+          false
+        );
+      });
+    },
     onToggleRule: (id) => {
       dialectStore.toggleRule(id);
       reapplyDialectToActive();
@@ -1180,6 +1270,37 @@ function mountApp(): void {
         return false;
       }
     },
+    onExportJsonFile: () => {
+      const json = dialectStore.toExportJson();
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'cambium-dialect.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+    onImportJsonText: (rawJson: string) =>
+      whileBusy(async () => {
+        await nextPaint();
+        try {
+          const parsed = parseDialectJson(rawJson);
+          if (parsed.length === 0) {
+            return { error: 'No valid rules' };
+          }
+          dialectStore.importSerialized(parsed, false);
+          if (neuralEngine) {
+            dialectStore.hydrateEmbeddings((p) => neuralEngine!.encodePrompt(p));
+          }
+          justSavedPrompt = null;
+          reapplyDialectToActive();
+          return { imported: parsed.length, total: dialectStore.getRules().length };
+        } catch {
+          return { error: 'Invalid JSON' };
+        }
+      }),
   });
 
   applyThemeDom(initialAnchor.genome);
@@ -1206,7 +1327,7 @@ function mountApp(): void {
       refreshLensFigure();
       refreshDialectUi();
       window.__cambiumVerifyParity = () => engine.verifyBrowserParity('/models');
-      // Quietly lazy-load CambiumVision (~3.4 MiB int4 DeiT-Tiny) in background without blocking text ready
+      // Quietly lazy-load CambiumVision (~2.4 MiB int4 8-layer DeiT-Tiny) in background without blocking text ready
       void CambiumVisionEngine.load('/models')
         .then((ve) => {
           visionEngine = ve;

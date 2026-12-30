@@ -7,6 +7,7 @@ import {
   decodeDialectFromHash,
   encodeDialectForHash,
   extractSparseDelta,
+  parseDialectJson,
   similarityWeight,
 } from '../dialect';
 import { cloneGenome } from '../genome';
@@ -181,5 +182,56 @@ describe('Fast-Weight Gated Delta-Rule Personal Dialect', () => {
 
     store.removeRule(r.id);
     expect(store.getRules()).toHaveLength(0);
+  });
+
+  it('preserves image-origin metadata and round-trips portable JSON dialect packs', () => {
+    const store = new PersonalDialectStore();
+    store.clearAll();
+    const k = unitVec(515);
+    const rule = store.upsertRule(
+      'bauhaus poster',
+      k,
+      { scalars: { radius: -0.32, density: -0.18 }, bgHueDeltaDeg: 24 },
+      ['sharper', 'tighter'],
+      { source: 'image', sourceLabel: 'Bauhaus Vermilion Grid' }
+    );
+    expect(rule.source).toBe('image');
+    expect(rule.sourceLabel).toBe('Bauhaus Vermilion Grid');
+
+    // URL hash preserves image provenance cleanly
+    const hashDecoded = decodeDialectFromHash(encodeDialectForHash(store.getRules()));
+    expect(hashDecoded).toHaveLength(1);
+    expect(hashDecoded[0].source).toBe('image');
+    expect(hashDecoded[0].sourceLabel).toBe('Bauhaus Vermilion Grid');
+
+    // Portable JSON envelope round-trip + sanitization
+    const json = store.toExportJson();
+    expect(json.length).toBeLessThan(50 * 1024);
+    const parsed = parseDialectJson(json);
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0].prompt).toBe('bauhaus poster');
+    expect(parsed[0].source).toBe('image');
+    expect(parsed[0].sourceLabel).toBe('Bauhaus Vermilion Grid');
+    expect(parsed[0].delta.bgHueDeltaDeg).toBe(24);
+
+    // Also accepts bare array and drops unknown/corrupt keys safely
+    const sanitized = parseDialectJson(
+      JSON.stringify([
+        {
+          prompt: '  editorial  ',
+          delta: { scalars: { radius: -99, bogus_axis: 0.5 }, accentHueDeltaDeg: 400 },
+          summary: ['sharper'],
+        },
+        { prompt: '', delta: { scalars: { radius: 0.2 } } },
+      ])
+    );
+    expect(sanitized).toHaveLength(1);
+    expect(sanitized[0].prompt).toBe('editorial');
+    expect(sanitized[0].delta.scalars.radius).toBe(-2);
+    expect((sanitized[0].delta.scalars as Record<string, unknown>).bogus_axis).toBeUndefined();
+    expect(sanitized[0].delta.accentHueDeltaDeg).toBe(180);
+
+    // Rejects non-dialect JSON
+    expect(() => parseDialectJson('{"hello":"world"}')).toThrow();
   });
 });

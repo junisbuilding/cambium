@@ -31,9 +31,9 @@ function cosineSim(a: ArrayLike<number>, b: ArrayLike<number>): number {
 }
 
 describe.skipIf(!existsSync(MANIFEST_PATH) || !existsSync(FIXTURES_PATH))(
-  'CambiumVision int4_g32 + fp16 Parity vs PyTorch',
+  'CambiumVision int4_g32 + i8/fp16 Bridge Parity vs PyTorch',
   () => {
-    it('matches PyTorch int4_g32 DeiT-Tiny + fp16 bridge embeddings to >0.9999 cosine parity', () => {
+    it('matches PyTorch int4_g32 DeiT-Tiny + quantized bridge embeddings to >0.9999 cosine parity', () => {
       const manifest = JSON.parse(readFileSync(MANIFEST_PATH, 'utf-8')) as BinaryPackManifest<VisionMeta>;
       const binBuf = readFileSync(resolve(MODELS_DIR, manifest.meta.binFile));
       const buffer = binBuf.buffer.slice(binBuf.byteOffset, binBuf.byteOffset + binBuf.byteLength);

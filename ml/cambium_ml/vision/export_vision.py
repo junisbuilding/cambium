@@ -43,6 +43,15 @@ class VisionBinaryPacker:
         a = np.ascontiguousarray(arr, dtype=np.float16)
         self._append(name, a.tobytes(), "f16", list(a.shape))
 
+    def add_i8_row(self, name: str, arr: np.ndarray) -> None:
+        a = np.ascontiguousarray(arr, dtype=np.float32)
+        assert a.ndim == 2, f"Expected 2D weight for {name}, got {a.shape}"
+        max_abs = np.max(np.abs(a), axis=1, keepdims=True)
+        scale = np.where(max_abs > 1e-8, max_abs / 127.0, 1.0).astype(np.float32)
+        q = np.clip(np.round(a / scale), -127, 127).astype(np.int8)
+        self._append(f"{name}.q", q.tobytes(), "i8", list(a.shape))
+        self._append(f"{name}.scale", scale.reshape(-1).tobytes(), "f32", [a.shape[0]])
+
     def add_i4_g32(self, name: str, arr: np.ndarray, group_size: int = 32) -> None:
         a = np.ascontiguousarray(arr, dtype=np.float32)
         assert a.ndim == 2, f"Expected 2D weight for {name}, got {a.shape}"
@@ -105,8 +114,15 @@ def _dequant_i4_g32(w: np.ndarray, group_size: int = 32) -> np.ndarray:
     return (q * scale_f32).reshape(rows, cols)
 
 
-def build_quantized_vision_sim(model: CambiumVisionModel) -> CambiumVisionModel:
-    """Exact bit-accurate Python simulation of exported int4_g32 DeiT-Tiny + fp16 bridge weights."""
+def _dequant_i8_row(w: np.ndarray) -> np.ndarray:
+    max_abs = np.max(np.abs(w), axis=1, keepdims=True)
+    scale = np.where(max_abs > 1e-8, max_abs / 127.0, 1.0).astype(np.float32)
+    q = np.clip(np.round(w / scale), -127, 127).astype(np.float32)
+    return q * scale
+
+
+def build_quantized_vision_sim(model: CambiumVisionModel, bridge_quant: str = "f16_w") -> CambiumVisionModel:
+    """Exact bit-accurate Python simulation of exported int4_g32 DeiT-Tiny + f16/i8_row bridge weights."""
     q_model = copy.deepcopy(model).cpu().eval()
     with torch.no_grad():
         # Patch projection [192, 3, 16, 16] -> reshape [192, 768] -> int4_g32
@@ -119,7 +135,8 @@ def build_quantized_vision_sim(model: CambiumVisionModel) -> CambiumVisionModel:
                 w_dq = _dequant_i4_g32(p.detach().numpy().astype(np.float32))
                 p.copy_(torch.from_numpy(w_dq))
             elif name in ("bridge_fc1.weight", "bridge_fc2.weight"):
-                w_dq = p.detach().numpy().astype(np.float16).astype(np.float32)
+                arr = p.detach().numpy().astype(np.float32)
+                w_dq = _dequant_i8_row(arr) if bridge_quant == "i8_row" else arr.astype(np.float16).astype(np.float32)
                 p.copy_(torch.from_numpy(w_dq))
     return q_model
 
@@ -135,7 +152,11 @@ def load_image_tensor(path: Path) -> tuple[torch.Tensor, np.ndarray]:
     return ten, rgb_u8
 
 
-def export_vision(ckpt_path: Path = CKPT_PATH, out_dir: Path = OUT_DIR) -> dict[str, Any]:
+def export_vision(
+    ckpt_path: Path = CKPT_PATH,
+    out_dir: Path = OUT_DIR,
+    bridge_quant: str = "f16_w",
+) -> dict[str, Any]:
     ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=True)
     cfg = ckpt["config"]
     model = CambiumVisionModel(
@@ -144,10 +165,17 @@ def export_vision(ckpt_path: Path = CKPT_PATH, out_dir: Path = OUT_DIR) -> dict[
         emb_dim=int(cfg.get("emb_dim", 384)),
         pretrained=False,
     )
-    model.load_state_dict(ckpt["state_dict"])
+    sd_in = ckpt["state_dict"]
+    layer_indices = sorted(
+        {int(k.split(".")[2]) for k in sd_in if k.startswith("vit.layers.")}
+    )
+    if layer_indices and len(layer_indices) != len(model.vit.layers):
+        model.vit.layers = torch.nn.ModuleList([model.vit.layers[i] for i in range(len(layer_indices))])
+        model.vit.config.num_hidden_layers = len(layer_indices)
+    model.load_state_dict(sd_in, strict=True)
     model.eval()
 
-    q_model = build_quantized_vision_sim(model)
+    q_model = build_quantized_vision_sim(model, bridge_quant=bridge_quant)
 
     # Parity check on held-out eval images if present, else deterministic noise
     test_imgs: list[tuple[str, torch.Tensor, np.ndarray]] = []
@@ -221,12 +249,18 @@ def export_vision(ckpt_path: Path = CKPT_PATH, out_dir: Path = OUT_DIR) -> dict[
     packer.add_f32("ln_final.w", sd["vit.layernorm.weight"].numpy())
     packer.add_f32("ln_final.b", sd["vit.layernorm.bias"].numpy())
 
-    # Bridge head (fp16 2D weights + f32 biases/LN)
-    packer.add_f16("bridge.fc1.w", sd["bridge_fc1.weight"].numpy())
+    # Bridge head (f16 or i8_row 2D weights + f32 biases/LN)
+    if bridge_quant == "i8_row":
+        packer.add_i8_row("bridge.fc1.w", sd["bridge_fc1.weight"].numpy())
+    else:
+        packer.add_f16("bridge.fc1.w", sd["bridge_fc1.weight"].numpy())
     packer.add_f32("bridge.fc1.b", sd["bridge_fc1.bias"].numpy())
     packer.add_f32("bridge.ln1.w", sd["bridge_norm1.weight"].numpy())
     packer.add_f32("bridge.ln1.b", sd["bridge_norm1.bias"].numpy())
-    packer.add_f16("bridge.fc2.w", sd["bridge_fc2.weight"].numpy())
+    if bridge_quant == "i8_row":
+        packer.add_i8_row("bridge.fc2.w", sd["bridge_fc2.weight"].numpy())
+    else:
+        packer.add_f16("bridge.fc2.w", sd["bridge_fc2.weight"].numpy())
     packer.add_f32("bridge.fc2.b", sd["bridge_fc2.bias"].numpy())
 
     bin_name = "cambium_vision_int4.bin"
@@ -237,7 +271,7 @@ def export_vision(ckpt_path: Path = CKPT_PATH, out_dir: Path = OUT_DIR) -> dict[
             "model": DEIT_TINY_ID,
             "binFile": bin_name,
             "quant": "i4_g32",
-            "bridgeQuant": "f16_w",
+            "bridgeQuant": bridge_quant,
             "groupSize": 32,
             "imgSize": VISION_IMG_SIZE,
             "patchSize": VISION_PATCH_SIZE,
@@ -260,11 +294,12 @@ def export_vision(ckpt_path: Path = CKPT_PATH, out_dir: Path = OUT_DIR) -> dict[
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Export CambiumVision int4_g32 + fp16 WebGPU pack.")
+    parser = argparse.ArgumentParser(description="Export CambiumVision int4_g32 + f16/i8_row WebGPU pack.")
     parser.add_argument("--ckpt", type=Path, default=CKPT_PATH)
     parser.add_argument("--out-dir", type=Path, default=OUT_DIR)
+    parser.add_argument("--bridge-quant", choices=("f16_w", "i8_row"), default="f16_w")
     args = parser.parse_args()
-    export_vision(args.ckpt, args.out_dir)
+    export_vision(args.ckpt, args.out_dir, bridge_quant=args.bridge_quant)
 
 
 if __name__ == "__main__":
