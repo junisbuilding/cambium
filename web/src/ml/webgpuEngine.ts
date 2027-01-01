@@ -11,16 +11,50 @@ const UNIFORM_STRIDE_BYTES = 256; // WebGPU spec guaranteed minUniformBufferOffs
 const UNIFORM_STRIDE_U32 = UNIFORM_STRIDE_BYTES / 4;
 const INITIAL_OP_SLOTS = 768;
 
+export type WebGpuPrecision = 'f16' | 'f32';
+
+export interface WebGpuCreateOptions {
+  /** Override auto shader-f16 selection (true = use f16 when supported, false = force f32). */
+  fp16?: boolean;
+}
+
+/**
+ * Resolves whether WebGPU engines should attempt the optional `shader-f16` path.
+ * Priority: explicit `override` arg -> URL query `?fp16=0|1` -> default `true` (auto when supported).
+ */
+export function resolveWebGpuFp16Preference(override?: boolean): boolean {
+  if (typeof override === 'boolean') return override;
+  if (typeof globalThis !== 'undefined' && 'location' in globalThis) {
+    try {
+      const search = (globalThis as { location?: { search?: string } }).location?.search;
+      if (search) {
+        const param = new URLSearchParams(search).get('fp16');
+        if (param === '0' || param === 'false') return false;
+        if (param === '1' || param === 'true') return true;
+      }
+    } catch {
+      // ignore malformed URL / non-browser environments
+    }
+  }
+  return true;
+}
+
 /**
  * Single WGSL shader module housing all compute kernels for:
- *   1. Int8-quantized 6-layer MiniLM BERT encoder (unpacked 4 weights per u32)
- *   2. Gated flow head with f32, f16 or row-scaled int8 linear weights
+ *   1. Int4/Int8-quantized MiniLM BERT encoder
+ *   2. AttentionResidualReadout
+ *   3. Gated flow head with f32, f16 or row-scaled int8 linear weights
  *
- * All weights live in two static storage buffers (`minilm_u32`, `flow_u32`), and all
- * activations stay GPU-resident inside a single scratch arena (`arena`) for a single
- * command-buffer submission + single 208-byte readback per prompt.
+ * All weights live in static storage buffers (`minilm_u32`, `flow_u32`, `readout_u32`),
+ * and all activations stay GPU-resident inside a single scratch arena (`arena`) for a
+ * single command-buffer submission + single readback per prompt.
+ *
+ * When `shader-f16` is enabled, `CAMBIUM_WGSL_F16` prepends `enable f16;` at the very
+ * top and uses native `vec4<f16>` / `bitcast<vec2<f16>>` math in the int4/int8/f16
+ * linear & SVD embedding kernels while keeping LayerNorm (`eps=1e-12`), Softmax,
+ * GELU/SiLU, and 12-step Flow ODE integration strictly in `f32`.
  */
-const CAMBIUM_WGSL = /* wgsl */ `
+const CAMBIUM_WGSL_HEADER = /* wgsl */ `
 struct Params {
   p0: u32, p1: u32, p2: u32, p3: u32,
   p4: u32, p5: u32, p6: u32, p7: u32,
@@ -200,7 +234,9 @@ fn bert_embed_ln_i4(
     d += 64u;
   }
 }
+`;
 
+const CAMBIUM_WGSL_KERNELS_F32 = /* wgsl */ `
 // Kernel 1c: BERT Factorized Word (U int4_g32 [V, R] @ V f16 [R, H]) + Pos + Type0 + LayerNorm
 // p0=R, p1=H, p2=uQWordOff, p3=uScaleWordOff, p4=posOff, p5=type0Off, p6=lnWOff, p7=lnBOff,
 // f0=eps, f1(u32)=outOff, f2(u32)=vWordOff
@@ -371,6 +407,243 @@ fn linear_i4(
     arena[out_idx] = acc;
   }
 }
+`;
+
+const CAMBIUM_WGSL_KERNELS_F16 = /* wgsl */ `
+// Kernel 1c (f16): BERT Factorized Word (U int4_g32 [V, R] @ V f16 [R, H]) + f32 LayerNorm
+var<workgroup> sh_emb_u: array<f32, 256>;
+
+@compute @workgroup_size(64)
+fn bert_embed_ln_i4_svd(
+  @builtin(workgroup_id) wid: vec3<u32>,
+  @builtin(local_invocation_id) lid: vec3<u32>
+) {
+  let t = wid.x;
+  let tid = lid.x;
+  let R = P.p0;
+  let H = P.p1;
+  let token_id = token_ids[t];
+  let out_off = bitcast<u32>(P.f1) + t * H;
+  let v_base = bitcast<u32>(P.f2);
+
+  let u_row_words = P.p2 + token_id * (R >> 3u);
+  let n_groups = R >> 5u;
+  let scale_row_u32 = P.p3 + token_id * (n_groups >> 1u);
+  let pos_row = P.p4 + t * H;
+  let type0 = P.p5;
+
+  var r = tid;
+  while (r < R) {
+    let word = minilm_u32[u_row_words + (r >> 3u)];
+    let q_val = f32((word >> ((r & 7u) * 4u)) & 0xFu) - 8.0;
+    let sc_pair = bitcast<vec2<f16>>(minilm_u32[scale_row_u32 + (r >> 6u)]);
+    let sc = select(f32(sc_pair.x), f32(sc_pair.y), ((r >> 5u) & 1u) != 0u);
+    sh_emb_u[r] = q_val * sc;
+    r += 64u;
+  }
+  workgroupBarrier();
+
+  var local_sum = 0.0;
+  var d = tid * 2u;
+  while (d < H) {
+    var acc_f = vec2<f32>(
+      u32_as_f32(pos_row + d) + u32_as_f32(type0 + d),
+      u32_as_f32(pos_row + d + 1u) + u32_as_f32(type0 + d + 1u)
+    );
+    for (var k = 0u; k < R; k += 1u) {
+      let v_pair = vec2<f32>(bitcast<vec2<f16>>(minilm_u32[v_base + ((k * H + d) >> 1u)]));
+      acc_f = fma(vec2<f32>(sh_emb_u[k]), v_pair, acc_f);
+    }
+    sh_tok[d] = acc_f.x;
+    sh_tok[d + 1u] = acc_f.y;
+    local_sum += acc_f.x + acc_f.y;
+    d += 128u;
+  }
+
+  // LayerNorm strictly in f32 (eps = 1e-12 underflows f16)
+  sh_reduce[tid] = local_sum;
+  workgroupBarrier();
+  for (var stride = 32u; stride > 0u; stride >>= 1u) {
+    if (tid < stride) { sh_reduce[tid] += sh_reduce[tid + stride]; }
+    workgroupBarrier();
+  }
+  let mean = sh_reduce[0] / f32(H);
+
+  var local_var = 0.0;
+  var di = tid;
+  while (di < H) {
+    let diff = sh_tok[di] - mean;
+    local_var += diff * diff;
+    di += 64u;
+  }
+  sh_reduce[tid] = local_var;
+  workgroupBarrier();
+  for (var stride = 32u; stride > 0u; stride >>= 1u) {
+    if (tid < stride) { sh_reduce[tid] += sh_reduce[tid + stride]; }
+    workgroupBarrier();
+  }
+  let inv_std = inverseSqrt(sh_reduce[0] / f32(H) + P.f0);
+
+  di = tid;
+  while (di < H) {
+    let normed = (sh_tok[di] - mean) * inv_std;
+    arena[out_off + di] = normed * u32_as_f32(P.p6 + di) + u32_as_f32(P.p7 + di);
+    di += 64u;
+  }
+}
+
+// Kernel 2 (f16): Int8 Quantized Linear using vec4<f16> products -> f32 accumulation
+@compute @workgroup_size(64)
+fn linear_i8(
+  @builtin(global_invocation_id) gid: vec3<u32>
+) {
+  let o = gid.x;
+  let t = gid.y;
+  let out_dim = P.p3;
+  if (o >= out_dim) { return; }
+
+  let in_dim = P.p2;
+  let in_base = P.p0 + t * in_dim;
+  let w_words_per_row = in_dim >> 2u;
+  let w_row_base = P.p4 + o * w_words_per_row;
+
+  var acc = 0.0;
+  for (var k4 = 0u; k4 < w_words_per_row; k4 += 1u) {
+    let word = bitcast<i32>(minilm_u32[w_row_base + k4]);
+    let k = k4 << 2u;
+    let q = vec4<f16>(
+      f16(extractBits(word, 0u, 8u)),
+      f16(extractBits(word, 8u, 8u)),
+      f16(extractBits(word, 16u, 8u)),
+      f16(extractBits(word, 24u, 8u))
+    );
+    let x = vec4<f16>(
+      f16(arena[in_base + k]),
+      f16(arena[in_base + k + 1u]),
+      f16(arena[in_base + k + 2u]),
+      f16(arena[in_base + k + 3u])
+    );
+    let prod = x * q;
+    acc += f32(prod.x + prod.y) + f32(prod.z + prod.w);
+  }
+
+  var val = acc * u32_as_f32(P.p5 + o) + u32_as_f32(P.p6 + o);
+  let out_idx = P.p1 + t * out_dim + o;
+  if (P.p7 == 1u) {
+    arena[out_idx] = gelu_exact(val);
+  } else if (P.p7 == 2u) {
+    arena[out_idx] = arena[out_idx] + val;
+  } else {
+    arena[out_idx] = val;
+  }
+}
+
+// Kernel 2b (f16): 4-Token-Tiled Int4 Group-32 Linear with packed vec4<f16> FMA + vec4<f16> LDS cache
+// p7 packs flags = (p7 & 3u) and seqLen = (p7 >> 8u). Dispatch: (ceil(outDim/64), ceil(T/4), 1)
+var<workgroup> sh_in_f16: array<vec4<f16>, 64>;
+
+@compute @workgroup_size(64)
+fn linear_i4(
+  @builtin(workgroup_id) wid: vec3<u32>,
+  @builtin(local_invocation_id) lid: vec3<u32>
+) {
+  let tid = lid.x;
+  let o = wid.x * 64u + tid;
+  let out_dim = P.p3;
+  let in_bounds = o < out_dim;
+
+  let flags = P.p7 & 3u;
+  let seq_len = P.p7 >> 8u;
+  let t0 = wid.y * 4u;
+  let n_tok = min(4u, seq_len - t0);
+
+  let in_dim = P.p2;
+  let w_words_per_row = in_dim >> 3u;
+  let safe_o = select(0u, o, in_bounds);
+  let w_row_base = P.p4 + safe_o * w_words_per_row;
+  let n_groups = in_dim >> 5u;
+  let scale_row_u32 = P.p5 + safe_o * (n_groups >> 1u);
+
+  let bias = select(0.0, u32_as_f32(P.p6 + safe_o), in_bounds);
+  var acc0 = bias;
+  var acc1 = bias;
+  var acc2 = bias;
+  var acc3 = bias;
+
+  let c8 = vec4<f16>(8.0h);
+  let mask = vec4<u32>(0xFu);
+  let sh_lo = vec4<u32>(0u, 4u, 8u, 12u);
+  let sh_hi = vec4<u32>(16u, 20u, 24u, 28u);
+
+  // Each of the 64 threads loads one vec4<f16> (4 tokens x 16 vec4s = 64 vec4s per 2 groups)
+  let load_tok = min(t0 + (tid >> 4u), seq_len - 1u);
+  let load_vec = tid & 15u;
+  let load_row_base = P.p0 + load_tok * in_dim + (load_vec << 2u);
+
+  for (var g2 = 0u; g2 < n_groups; g2 += 2u) {
+    let lb = load_row_base + (g2 << 5u);
+    sh_in_f16[tid] = vec4<f16>(
+      f16(arena[lb]),
+      f16(arena[lb + 1u]),
+      f16(arena[lb + 2u]),
+      f16(arena[lb + 3u])
+    );
+    workgroupBarrier();
+
+    if (in_bounds) {
+      let sc_pair = bitcast<vec2<f16>>(minilm_u32[scale_row_u32 + (g2 >> 1u)]);
+      for (var sub = 0u; sub < 2u; sub += 1u) {
+        let g = g2 + sub;
+        let sc = select(f32(sc_pair.x), f32(sc_pair.y), sub != 0u);
+        let g_word_base = w_row_base + (g << 2u);
+        let v_sub = sub << 3u;
+        var dot0 = vec4<f32>(0.0);
+        var dot1 = vec4<f32>(0.0);
+        var dot2 = vec4<f32>(0.0);
+        var dot3 = vec4<f32>(0.0);
+        for (var w4 = 0u; w4 < 4u; w4 += 1u) {
+          let word = minilm_u32[g_word_base + w4];
+          let q_lo = vec4<f16>((vec4<u32>(word) >> sh_lo) & mask) - c8;
+          let q_hi = vec4<f16>((vec4<u32>(word) >> sh_hi) & mask) - c8;
+          let v = v_sub + (w4 << 1u);
+
+          dot0 += vec4<f32>(fma(sh_in_f16[v + 1u], q_hi, sh_in_f16[v] * q_lo));
+          dot1 += vec4<f32>(fma(sh_in_f16[17u + v], q_hi, sh_in_f16[16u + v] * q_lo));
+          dot2 += vec4<f32>(fma(sh_in_f16[33u + v], q_hi, sh_in_f16[32u + v] * q_lo));
+          dot3 += vec4<f32>(fma(sh_in_f16[49u + v], q_hi, sh_in_f16[48u + v] * q_lo));
+        }
+        acc0 += (dot0.x + dot0.y + dot0.z + dot0.w) * sc;
+        acc1 += (dot1.x + dot1.y + dot1.z + dot1.w) * sc;
+        acc2 += (dot2.x + dot2.y + dot2.z + dot2.w) * sc;
+        acc3 += (dot3.x + dot3.y + dot3.z + dot3.w) * sc;
+      }
+    }
+    workgroupBarrier();
+  }
+
+  if (!in_bounds) { return; }
+
+  let out0 = P.p1 + t0 * out_dim + o;
+  if (flags == 1u) {
+    arena[out0] = gelu_exact(acc0);
+    if (n_tok > 1u) { arena[out0 + out_dim] = gelu_exact(acc1); }
+    if (n_tok > 2u) { arena[out0 + out_dim * 2u] = gelu_exact(acc2); }
+    if (n_tok > 3u) { arena[out0 + out_dim * 3u] = gelu_exact(acc3); }
+  } else if (flags == 2u) {
+    arena[out0] = arena[out0] + acc0;
+    if (n_tok > 1u) { arena[out0 + out_dim] = arena[out0 + out_dim] + acc1; }
+    if (n_tok > 2u) { arena[out0 + out_dim * 2u] = arena[out0 + out_dim * 2u] + acc2; }
+    if (n_tok > 3u) { arena[out0 + out_dim * 3u] = arena[out0 + out_dim * 3u] + acc3; }
+  } else {
+    arena[out0] = acc0;
+    if (n_tok > 1u) { arena[out0 + out_dim] = acc1; }
+    if (n_tok > 2u) { arena[out0 + out_dim * 2u] = acc2; }
+    if (n_tok > 3u) { arena[out0 + out_dim * 3u] = acc3; }
+  }
+}
+`;
+
+const CAMBIUM_WGSL_COMMON = /* wgsl */ `
 
 // ---------------------------------------------------------------------------
 // Kernel 3: Multi-Head Scaled Dot-Product Attention (headDim = 32, T <= 64)
@@ -893,6 +1166,9 @@ fn flow_misc(
 }
 `;
 
+const CAMBIUM_WGSL_F32 = `${CAMBIUM_WGSL_HEADER}\n${CAMBIUM_WGSL_KERNELS_F32}\n${CAMBIUM_WGSL_COMMON}`;
+const CAMBIUM_WGSL_F16 = `enable f16;\n${CAMBIUM_WGSL_HEADER}\n${CAMBIUM_WGSL_KERNELS_F16}\n${CAMBIUM_WGSL_COMMON}`;
+
 export interface GpuInference {
   zOut: Float32Array;
   gate: Float32Array;
@@ -909,6 +1185,7 @@ export class WebGpuCambiumEngine {
   private fm: BinaryPackManifest<FlowHeadMeta>;
   private rm?: BinaryPackManifest<ReadoutMeta>;
   public readonly genomeDim: number;
+  public readonly precision: WebGpuPrecision;
 
   private uniformBuf: GPUBuffer;
   private minilmBuf: GPUBuffer;
@@ -969,12 +1246,13 @@ export class WebGpuCambiumEngine {
   private readonly offVelUncond: number;
   private readonly offOutPacked: number; // [zMixed(26), gate(26)] -> single 52-float readback!
 
-  private constructor(device: GPUDevice, assets: LoadedModelAssets) {
+  private constructor(device: GPUDevice, assets: LoadedModelAssets, precision: WebGpuPrecision) {
     this.device = device;
     this.mm = assets.minilmManifest;
     this.fm = assets.flowManifest;
     this.rm = assets.readoutManifest;
     this.genomeDim = this.fm.meta.genome_dim;
+    this.precision = precision;
     const G = this.genomeDim;
 
     const maxT = this.mm.meta.maxSeqLen; // 64
@@ -1076,7 +1354,9 @@ export class WebGpuCambiumEngine {
       ],
     });
     const layout = device.createPipelineLayout({ bindGroupLayouts: [this.bindGroupLayout] });
-    const mod = device.createShaderModule({ code: CAMBIUM_WGSL });
+    const mod = device.createShaderModule({
+      code: precision === 'f16' ? CAMBIUM_WGSL_F16 : CAMBIUM_WGSL_F32,
+    });
 
     const makePipe = (entryPoint: string) =>
       device.createComputePipeline({ layout, compute: { module: mod, entryPoint } });
@@ -1136,16 +1416,41 @@ export class WebGpuCambiumEngine {
     this.bindGroup = this.createBindGroup();
   }
 
-  public static async tryCreate(assets: LoadedModelAssets): Promise<WebGpuCambiumEngine | null> {
+  public static async tryCreate(
+    assets: LoadedModelAssets,
+    options?: WebGpuCreateOptions
+  ): Promise<WebGpuCambiumEngine | null> {
     if (typeof navigator === 'undefined' || !navigator.gpu) return null;
     try {
       const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
       if (!adapter) return null;
+      const wantF16 = resolveWebGpuFp16Preference(options?.fp16);
+      const supportsF16 = Boolean(adapter.features?.has('shader-f16'));
+
+      if (wantF16 && supportsF16) {
+        let f16Device: GPUDevice | null = null;
+        try {
+          f16Device = await adapter.requestDevice({ requiredFeatures: ['shader-f16'] });
+          const hasF16 = f16Device.features ? f16Device.features.has('shader-f16') : true;
+          if (hasF16) {
+            return new WebGpuCambiumEngine(f16Device, assets, 'f16');
+          }
+          return new WebGpuCambiumEngine(f16Device, assets, 'f32');
+        } catch {
+          f16Device?.destroy();
+          // Fall back cleanly to standard f32 WebGPU device
+        }
+      }
+
       const device = await adapter.requestDevice();
-      return new WebGpuCambiumEngine(device, assets);
+      return new WebGpuCambiumEngine(device, assets, 'f32');
     } catch {
       return null;
     }
+  }
+
+  public destroy(): void {
+    this.device.destroy();
   }
 
   private mw(name: string): number {
@@ -1259,18 +1564,22 @@ export class WebGpuCambiumEngine {
     }
 
     const invSqrtHead = 1.0 / Math.sqrt(headDim);
+    const isI4 = this.mm.meta.quant === 'i4_g32';
+    const tileI4 = isI4 && this.precision === 'f16';
+    const linearGy = tileI4 ? Math.ceil(T / 4) : T;
+    const linearFlag = (flag: number) => (tileI4 ? (T << 8) | flag : flag);
     for (let l = 0; l < NL; l++) {
       const p = `l${l}`;
-      pushOp(this.pLinearI8, ceil64(H), T, [this.offX, this.offQ, H, H, this.mw(`${p}.q.w.q`), this.mw(`${p}.q.w.scale`), this.mw(`${p}.q.b`), 0]);
-      pushOp(this.pLinearI8, ceil64(H), T, [this.offX, this.offK, H, H, this.mw(`${p}.k.w.q`), this.mw(`${p}.k.w.scale`), this.mw(`${p}.k.b`), 0]);
-      pushOp(this.pLinearI8, ceil64(H), T, [this.offX, this.offV, H, H, this.mw(`${p}.v.w.q`), this.mw(`${p}.v.w.scale`), this.mw(`${p}.v.b`), 0]);
+      pushOp(this.pLinearI8, ceil64(H), linearGy, [this.offX, this.offQ, H, H, this.mw(`${p}.q.w.q`), this.mw(`${p}.q.w.scale`), this.mw(`${p}.q.b`), linearFlag(0)]);
+      pushOp(this.pLinearI8, ceil64(H), linearGy, [this.offX, this.offK, H, H, this.mw(`${p}.k.w.q`), this.mw(`${p}.k.w.scale`), this.mw(`${p}.k.b`), linearFlag(0)]);
+      pushOp(this.pLinearI8, ceil64(H), linearGy, [this.offX, this.offV, H, H, this.mw(`${p}.v.w.q`), this.mw(`${p}.v.w.scale`), this.mw(`${p}.v.b`), linearFlag(0)]);
       pushOp(this.pMha, NH, T, [this.offQ, this.offK, this.offV, this.offAttn, T, H, headDim, 0], [invSqrtHead, 0, 0, 0]);
       // Output projection fused with residual add into offX
-      pushOp(this.pLinearI8, ceil64(H), T, [this.offAttn, this.offX, H, H, this.mw(`${p}.o.w.q`), this.mw(`${p}.o.w.scale`), this.mw(`${p}.o.b`), 2]);
+      pushOp(this.pLinearI8, ceil64(H), linearGy, [this.offAttn, this.offX, H, H, this.mw(`${p}.o.w.q`), this.mw(`${p}.o.w.scale`), this.mw(`${p}.o.b`), linearFlag(2)]);
       pushOp(this.pBertLn, T, 1, [this.offX, H, this.mw(`${p}.ln1.w`), this.mw(`${p}.ln1.b`), 0, 0, 0, 0], [BERT_EPS, 0, 0, 0]);
       // FFN1 fused with GELU -> FFN2 fused with residual add into offX -> LN2
-      pushOp(this.pLinearI8, ceil64(FFN), T, [this.offX, this.offFfn, H, FFN, this.mw(`${p}.ff1.w.q`), this.mw(`${p}.ff1.w.scale`), this.mw(`${p}.ff1.b`), 1]);
-      pushOp(this.pLinearI8, ceil64(H), T, [this.offFfn, this.offX, FFN, H, this.mw(`${p}.ff2.w.q`), this.mw(`${p}.ff2.w.scale`), this.mw(`${p}.ff2.b`), 2]);
+      pushOp(this.pLinearI8, ceil64(FFN), linearGy, [this.offX, this.offFfn, H, FFN, this.mw(`${p}.ff1.w.q`), this.mw(`${p}.ff1.w.scale`), this.mw(`${p}.ff1.b`), linearFlag(1)]);
+      pushOp(this.pLinearI8, ceil64(H), linearGy, [this.offFfn, this.offX, FFN, H, this.mw(`${p}.ff2.w.q`), this.mw(`${p}.ff2.w.scale`), this.mw(`${p}.ff2.b`), linearFlag(2)]);
       pushOp(this.pBertLn, T, 1, [this.offX, H, this.mw(`${p}.ln2.w`), this.mw(`${p}.ln2.b`), 0, 0, 0, 0], [BERT_EPS, 0, 0, 0]);
     }
 

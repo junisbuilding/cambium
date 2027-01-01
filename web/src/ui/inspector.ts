@@ -19,6 +19,7 @@ export interface ModelPanelTelemetry {
   gate: Float32Array | null;
   latencyMs: number | null;
   backend: 'webgpu' | 'cpu' | 'preview';
+  precision?: 'f16' | 'f32';
   ready: boolean;
   textEncoderLabel?: string;
   flowHeadLabel?: string;
@@ -225,7 +226,9 @@ export class InspectorController {
 
     const runtimeStr =
       data.backend === 'webgpu'
-        ? 'Local GPU (WebGPU)'
+        ? data.precision
+          ? `Local GPU (WebGPU · ${data.precision})`
+          : 'Local GPU (WebGPU)'
         : data.backend === 'cpu'
           ? 'Local CPU (fallback)'
           : 'Loading local weights…';

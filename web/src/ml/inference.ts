@@ -6,7 +6,11 @@ import {
 } from '../engine/genome';
 import { planEdits, constrainEdit } from '../engine/editPlan';
 import { CpuCambiumEngine } from './cpuEngine';
-import { WebGpuCambiumEngine } from './webgpuEngine';
+import {
+  WebGpuCambiumEngine,
+  WebGpuCreateOptions,
+  WebGpuPrecision,
+} from './webgpuEngine';
 import { LoadedModelAssets, loadModelAssets } from './weights';
 import { BertWordPieceTokenizer, WordPieceToken } from './wordpiece';
 
@@ -102,6 +106,7 @@ export class CambiumInferenceEngine {
   private mlProto: Float32Array;
   public readonly modelDim: number;
   public readonly backend: InferenceBackend;
+  public readonly precision: WebGpuPrecision;
   public readonly textEncoderLabel: string;
   public readonly flowHeadLabel: string;
 
@@ -140,34 +145,70 @@ export class CambiumInferenceEngine {
     this.designProto = this.cpu.encodeTokenIds(this.tokenizer.encode(DESIGN_PROTO_PROMPT));
     this.mlProto = this.cpu.encodeTokenIds(this.tokenizer.encode(ML_PROTO_PROMPT));
     this.backend = gpu ? 'webgpu' : 'cpu';
+    this.precision = gpu ? gpu.precision : 'f32';
+  }
+
+  private static async warmupGpu(
+    gpu: WebGpuCambiumEngine,
+    tokenizer: BertWordPieceTokenizer,
+    modelDim: number
+  ): Promise<void> {
+    const testIds = tokenizer.encode('warm botanical');
+    const neutral = new Float32Array(modelDim).fill(0.5);
+    neutral[2] = 1;
+    neutral[3] = 0;
+    neutral[5] = 1;
+    neutral[6] = 0;
+    const { zOut, embedding } = await gpu.infer(testIds, neutral, sampleGaussianNoise(modelDim, 1));
+    for (let i = 0; i < modelDim; i++) {
+      if (!Number.isFinite(zOut[i])) throw new Error('Non-finite WebGPU output');
+    }
+    let normSq = 0;
+    for (let i = 0; i < embedding.length; i++) {
+      if (!Number.isFinite(embedding[i])) throw new Error('Non-finite WebGPU embedding');
+      normSq += embedding[i] * embedding[i];
+    }
+    if (normSq < 0.5 || normSq > 1.5) {
+      throw new Error(`Invalid WebGPU embedding norm^2=${normSq}`);
+    }
   }
 
   public static async load(
     baseUrl = '/models',
-    onProgress?: (fraction: number, statusText: string) => void
+    onProgress?: (fraction: number, statusText: string) => void,
+    options?: WebGpuCreateOptions
   ): Promise<CambiumInferenceEngine> {
     const assets = await loadModelAssets(baseUrl, onProgress);
 
     onProgress?.(0.96, 'Compiling custom WebGPU WGSL shaders…');
-    let gpu = await WebGpuCambiumEngine.tryCreate(assets);
+    let gpu = await WebGpuCambiumEngine.tryCreate(assets, options);
     const engine = new CambiumInferenceEngine(assets, gpu);
 
     // Silent warm-up + numeric sanity self-test so shader compile finishes before user's first prompt
     if (gpu) {
       onProgress?.(0.98, 'Warming up WebGPU pipeline…');
       try {
-        const testIds = engine.tokenizer.encode('warm botanical');
-        const neutral = new Float32Array(engine.modelDim).fill(0.5);
-        neutral[2] = 1;
-        neutral[3] = 0;
-        neutral[5] = 1;
-        neutral[6] = 0;
-        const { zOut } = await gpu.infer(testIds, neutral, sampleGaussianNoise(engine.modelDim, 1));
-        for (let i = 0; i < engine.modelDim; i++) {
-          if (!Number.isFinite(zOut[i])) throw new Error('Non-finite WebGPU output');
-        }
+        await CambiumInferenceEngine.warmupGpu(gpu, engine.tokenizer, engine.modelDim);
       } catch (err) {
+        if (gpu.precision === 'f16') {
+          console.warn('[Cambium] WebGPU f16 warm-up failed, retrying in f32:', err);
+          gpu.destroy();
+          const f32Gpu = await WebGpuCambiumEngine.tryCreate(assets, { fp16: false });
+          if (f32Gpu) {
+            try {
+              await CambiumInferenceEngine.warmupGpu(f32Gpu, engine.tokenizer, engine.modelDim);
+              onProgress?.(1.0, 'Local GPU ready');
+              return new CambiumInferenceEngine(assets, f32Gpu);
+            } catch (err2) {
+              console.warn('[Cambium] WebGPU f32 warm-up failed, falling back to CPU engine:', err2);
+              f32Gpu.destroy();
+            }
+          }
+          onProgress?.(1.0, 'Local CPU ready');
+          return new CambiumInferenceEngine(assets, null);
+        }
         console.warn('[Cambium] WebGPU warm-up failed, falling back to CPU engine:', err);
+        gpu.destroy();
         gpu = null;
         return new CambiumInferenceEngine(assets, null);
       }
@@ -299,6 +340,7 @@ export class CambiumInferenceEngine {
   /** Dev helper: compare live browser engine outputs directly against exported PyTorch fixtures. */
   public async verifyBrowserParity(baseUrl = '/models'): Promise<{
     backend: InferenceBackend;
+    precision: WebGpuPrecision;
     fixtureSet: string;
     maxMae: number;
     maxEmbErr: number;
@@ -358,6 +400,7 @@ export class CambiumInferenceEngine {
 
     return {
       backend: this.backend,
+      precision: this.precision,
       fixtureSet,
       maxMae: Number(maxMae.toFixed(6)),
       maxEmbErr: Number(maxEmbErr.toFixed(6)),

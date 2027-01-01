@@ -360,6 +360,8 @@ function mountApp(): void {
     tokens: lastTokens,
     latencyMs: lastLatencyMs,
     backend: lastBackend,
+    precision: neuralEngine?.precision,
+    textEncoderLabel: neuralEngine?.textEncoderLabel,
     salienceDelta: lastSalienceDelta,
   });
 
@@ -466,6 +468,7 @@ function mountApp(): void {
       gate: telemetry.gate,
       latencyMs: telemetry.latencyMs,
       backend: telemetry.backend,
+      precision: telemetry.precision,
       ready: neuralEngine !== null,
       textEncoderLabel: neuralEngine?.textEncoderLabel,
       flowHeadLabel: neuralEngine?.flowHeadLabel,
@@ -833,7 +836,12 @@ function mountApp(): void {
             : topLabels.length > 0
               ? topLabels.join(', ')
               : 'Minimal change';
-        const backendTag = res.backend === 'webgpu' ? 'local GPU' : 'local CPU';
+        const backendTag =
+          res.backend === 'webgpu'
+            ? neuralEngine.precision === 'f16'
+              ? 'local GPU fp16'
+              : 'local GPU'
+            : 'local CPU';
         engineBadgeText.textContent = `${Math.round(res.latencyMs)} ms · ${backendTag}`;
         pushRing(ringLabel, targetGenome);
         if (!usesDialect) {
@@ -1323,7 +1331,11 @@ function mountApp(): void {
       dialectStore.hydrateEmbeddings((p) => engine.encodePrompt(p));
       dockProgress.dataset.done = 'true';
       engineBadgeText.textContent =
-        engine.backend === 'webgpu' ? 'Local GPU ready' : 'Local CPU ready';
+        engine.backend === 'webgpu'
+          ? engine.precision === 'f16'
+            ? 'Local GPU (fp16) ready'
+            : 'Local GPU ready'
+          : 'Local CPU ready';
       refreshLensFigure();
       refreshDialectUi();
       window.__cambiumVerifyParity = () => engine.verifyBrowserParity('/models');

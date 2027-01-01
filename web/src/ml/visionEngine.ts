@@ -1,4 +1,9 @@
 import {
+  resolveWebGpuFp16Preference,
+  WebGpuCreateOptions,
+  WebGpuPrecision,
+} from './webgpuEngine';
+import {
   BinaryPackManifest,
   f16ToF32,
   sliceF16AsF32,
@@ -407,7 +412,7 @@ const UNIFORM_STRIDE_BYTES = 256;
 const UNIFORM_STRIDE_U32 = UNIFORM_STRIDE_BYTES / 4;
 const MAX_VISION_OPS = 256;
 
-const VISION_WGSL = /* wgsl */ `
+const VISION_WGSL_HEADER = /* wgsl */ `
 struct Params {
   p0: u32, p1: u32, p2: u32, p3: u32,
   p4: u32, p5: u32, p6: u32, p7: u32,
@@ -441,7 +446,9 @@ fn silu(x: f32) -> f32 {
   if (x < -60.0) { return 0.0; }
   return x / (1.0 + exp(-x));
 }
+`;
 
+const VISION_WGSL_LINEAR_F32 = /* wgsl */ `
 // Kernel 1: Int4 Group-32 Linear (supports GELU & residual add)
 // p0=inOff, p1=outOff, p2=inDim, p3=outDim, p4=wQWordOff, p5=scaleWordOff,
 // p6=biasWordOff, p7=flags (0=plain, 1=gelu, 2=add_to_out)
@@ -489,6 +496,114 @@ fn linear_i4(@builtin(global_invocation_id) gid: vec3<u32>) {
     arena[out_idx] = acc;
   }
 }
+`;
+
+const VISION_WGSL_LINEAR_F16 = /* wgsl */ `
+// Kernel 1 (f16): 4-Token-Tiled Int4 Group-32 Linear with packed vec4<f16> FMA + vec4<f16> LDS cache
+// p7 packs flags = (p7 & 3u) and seqLen = (p7 >> 8u). Dispatch: (ceil(outDim/64), ceil(T/4), 1)
+var<workgroup> sh_in_f16: array<vec4<f16>, 64>;
+
+@compute @workgroup_size(64)
+fn linear_i4(
+  @builtin(workgroup_id) wid: vec3<u32>,
+  @builtin(local_invocation_id) lid: vec3<u32>
+) {
+  let tid = lid.x;
+  let o = wid.x * 64u + tid;
+  let out_dim = P.p3;
+  let in_bounds = o < out_dim;
+
+  let flags = P.p7 & 3u;
+  let seq_len = P.p7 >> 8u;
+  let t0 = wid.y * 4u;
+  let n_tok = min(4u, seq_len - t0);
+
+  let in_dim = P.p2;
+  let w_words_per_row = in_dim >> 3u;
+  let safe_o = select(0u, o, in_bounds);
+  let w_row_base = P.p4 + safe_o * w_words_per_row;
+  let n_groups = in_dim >> 5u;
+  let scale_row_u32 = P.p5 + safe_o * (n_groups >> 1u);
+
+  let bias = select(0.0, w_f32(P.p6 + safe_o), in_bounds);
+  var acc0 = bias;
+  var acc1 = bias;
+  var acc2 = bias;
+  var acc3 = bias;
+
+  let c8 = vec4<f16>(8.0h);
+  let mask = vec4<u32>(0xFu);
+  let sh_lo = vec4<u32>(0u, 4u, 8u, 12u);
+  let sh_hi = vec4<u32>(16u, 20u, 24u, 28u);
+
+  let load_tok = min(t0 + (tid >> 4u), seq_len - 1u);
+  let load_vec = tid & 15u;
+  let load_row_base = P.p0 + load_tok * in_dim + (load_vec << 2u);
+
+  for (var g2 = 0u; g2 < n_groups; g2 += 2u) {
+    let lb = load_row_base + (g2 << 5u);
+    sh_in_f16[tid] = vec4<f16>(
+      f16(arena[lb]),
+      f16(arena[lb + 1u]),
+      f16(arena[lb + 2u]),
+      f16(arena[lb + 3u])
+    );
+    workgroupBarrier();
+
+    if (in_bounds) {
+      let sc_pair = bitcast<vec2<f16>>(weights_u32[scale_row_u32 + (g2 >> 1u)]);
+      for (var sub = 0u; sub < 2u; sub += 1u) {
+        let g = g2 + sub;
+        let sc = select(f32(sc_pair.x), f32(sc_pair.y), sub != 0u);
+        let g_word_base = w_row_base + (g << 2u);
+        let v_sub = sub << 3u;
+        var dot0 = vec4<f32>(0.0);
+        var dot1 = vec4<f32>(0.0);
+        var dot2 = vec4<f32>(0.0);
+        var dot3 = vec4<f32>(0.0);
+        for (var w4 = 0u; w4 < 4u; w4 += 1u) {
+          let word = weights_u32[g_word_base + w4];
+          let q_lo = vec4<f16>((vec4<u32>(word) >> sh_lo) & mask) - c8;
+          let q_hi = vec4<f16>((vec4<u32>(word) >> sh_hi) & mask) - c8;
+          let v = v_sub + (w4 << 1u);
+
+          dot0 += vec4<f32>(fma(sh_in_f16[v + 1u], q_hi, sh_in_f16[v] * q_lo));
+          dot1 += vec4<f32>(fma(sh_in_f16[17u + v], q_hi, sh_in_f16[16u + v] * q_lo));
+          dot2 += vec4<f32>(fma(sh_in_f16[33u + v], q_hi, sh_in_f16[32u + v] * q_lo));
+          dot3 += vec4<f32>(fma(sh_in_f16[49u + v], q_hi, sh_in_f16[48u + v] * q_lo));
+        }
+        acc0 += (dot0.x + dot0.y + dot0.z + dot0.w) * sc;
+        acc1 += (dot1.x + dot1.y + dot1.z + dot1.w) * sc;
+        acc2 += (dot2.x + dot2.y + dot2.z + dot2.w) * sc;
+        acc3 += (dot3.x + dot3.y + dot3.z + dot3.w) * sc;
+      }
+    }
+    workgroupBarrier();
+  }
+
+  if (!in_bounds) { return; }
+
+  let out0 = P.p1 + t0 * out_dim + o;
+  if (flags == 1u) {
+    arena[out0] = gelu_exact(acc0);
+    if (n_tok > 1u) { arena[out0 + out_dim] = gelu_exact(acc1); }
+    if (n_tok > 2u) { arena[out0 + out_dim * 2u] = gelu_exact(acc2); }
+    if (n_tok > 3u) { arena[out0 + out_dim * 3u] = gelu_exact(acc3); }
+  } else if (flags == 2u) {
+    arena[out0] = arena[out0] + acc0;
+    if (n_tok > 1u) { arena[out0 + out_dim] = arena[out0 + out_dim] + acc1; }
+    if (n_tok > 2u) { arena[out0 + out_dim * 2u] = arena[out0 + out_dim * 2u] + acc2; }
+    if (n_tok > 3u) { arena[out0 + out_dim * 3u] = arena[out0 + out_dim * 3u] + acc3; }
+  } else {
+    arena[out0] = acc0;
+    if (n_tok > 1u) { arena[out0 + out_dim] = acc1; }
+    if (n_tok > 2u) { arena[out0 + out_dim * 2u] = acc2; }
+    if (n_tok > 3u) { arena[out0 + out_dim * 3u] = acc3; }
+  }
+}
+`;
+
+const VISION_WGSL_COMMON = /* wgsl */ `
 
 // Kernel 2: Add CLS token (row 0) and positional embeddings to all T rows
 // p0=xOff, p1=T, p2=H, p3=clsWordOff, p4=posWordOff
@@ -701,9 +816,13 @@ fn l2_norm(@builtin(local_invocation_id) lid: vec3<u32>) {
 }
 `;
 
+const VISION_WGSL_F32 = `${VISION_WGSL_HEADER}\n${VISION_WGSL_LINEAR_F32}\n${VISION_WGSL_COMMON}`;
+const VISION_WGSL_F16 = `enable f16;\n${VISION_WGSL_HEADER}\n${VISION_WGSL_LINEAR_F16}\n${VISION_WGSL_COMMON}`;
+
 export class WebGpuVisionEngine {
   private device: GPUDevice;
   private m: BinaryPackManifest<VisionMeta>;
+  public readonly precision: WebGpuPrecision;
   private uniformBuf: GPUBuffer;
   private weightsBuf: GPUBuffer;
   private arenaBuf: GPUBuffer;
@@ -738,9 +857,10 @@ export class WebGpuVisionEngine {
   private readonly offBridgeHid: number;
   private readonly offEmb: number;
 
-  private constructor(device: GPUDevice, assets: LoadedVisionAssets) {
+  private constructor(device: GPUDevice, assets: LoadedVisionAssets, precision: WebGpuPrecision) {
     this.device = device;
     this.m = assets.manifest;
+    this.precision = precision;
     const { seqLen: T, hiddenSize: H, intermediateSize: FFN, patchSize, embDim } = this.m.meta;
     const numPatches = T - 1;
     const patchDim = 3 * patchSize * patchSize;
@@ -790,7 +910,9 @@ export class WebGpuVisionEngine {
       ],
     });
     const layout = device.createPipelineLayout({ bindGroupLayouts: [bgl] });
-    const mod = device.createShaderModule({ code: VISION_WGSL });
+    const mod = device.createShaderModule({
+      code: precision === 'f16' ? VISION_WGSL_F16 : VISION_WGSL_F32,
+    });
     const mk = (ep: string) => device.createComputePipeline({ layout, compute: { module: mod, entryPoint: ep } });
 
     this.pLinearI4 = mk('linear_i4');
@@ -812,16 +934,41 @@ export class WebGpuVisionEngine {
     });
   }
 
-  public static async tryCreate(assets: LoadedVisionAssets): Promise<WebGpuVisionEngine | null> {
+  public static async tryCreate(
+    assets: LoadedVisionAssets,
+    options?: WebGpuCreateOptions
+  ): Promise<WebGpuVisionEngine | null> {
     if (typeof navigator === 'undefined' || !navigator.gpu) return null;
     try {
       const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
       if (!adapter) return null;
+      const wantF16 = resolveWebGpuFp16Preference(options?.fp16);
+      const supportsF16 = Boolean(adapter.features?.has('shader-f16'));
+
+      if (wantF16 && supportsF16) {
+        let f16Device: GPUDevice | null = null;
+        try {
+          f16Device = await adapter.requestDevice({ requiredFeatures: ['shader-f16'] });
+          const hasF16 = f16Device.features ? f16Device.features.has('shader-f16') : true;
+          if (hasF16) {
+            return new WebGpuVisionEngine(f16Device, assets, 'f16');
+          }
+          return new WebGpuVisionEngine(f16Device, assets, 'f32');
+        } catch {
+          f16Device?.destroy();
+          // Fall back cleanly to standard f32 WebGPU device
+        }
+      }
+
       const device = await adapter.requestDevice();
-      return new WebGpuVisionEngine(device, assets);
+      return new WebGpuVisionEngine(device, assets, 'f32');
     } catch {
       return null;
     }
+  }
+
+  public destroy(): void {
+    this.device.destroy();
   }
 
   private w(name: string): number {
@@ -880,10 +1027,13 @@ export class WebGpuVisionEngine {
       ops.push({ pipe, slot, gx, gy });
     };
     const ceil64 = (n: number) => Math.ceil(n / 64);
+    const tileI4 = this.precision === 'f16';
+    const gyFor = (n: number) => (tileI4 ? Math.ceil(n / 4) : n);
+    const flagFor = (n: number, flag: number) => (tileI4 ? (n << 8) | flag : flag);
 
     // 1. Patch projection into x[1..65], then prepend CLS + add pos_embed
-    pushOp(this.pLinearI4, ceil64(H), numPatches, [
-      this.offPatches, this.offX + H, patchDim, H, this.w('emb.patch.w.q'), this.w('emb.patch.w.scale'), this.w('emb.patch.b'), 0,
+    pushOp(this.pLinearI4, ceil64(H), gyFor(numPatches), [
+      this.offPatches, this.offX + H, patchDim, H, this.w('emb.patch.w.q'), this.w('emb.patch.w.scale'), this.w('emb.patch.b'), flagFor(numPatches, 0),
     ]);
     pushOp(this.pAddClsPos, ceil64(H), T, [
       this.offX, T, H, this.w('emb.cls'), this.w('emb.pos'), 0, 0, 0,
@@ -893,15 +1043,15 @@ export class WebGpuVisionEngine {
     for (let l = 0; l < NL; l++) {
       const p = `l${l}`;
       pushOp(this.pLn, T, 1, [this.offX, this.offNorm, H, this.w(`${p}.ln1.w`), this.w(`${p}.ln1.b`), 0, 0, 0], [EPS, 0, 0, 0]);
-      pushOp(this.pLinearI4, ceil64(H), T, [this.offNorm, this.offQ, H, H, this.w(`${p}.q.w.q`), this.w(`${p}.q.w.scale`), this.w(`${p}.q.b`), 0]);
-      pushOp(this.pLinearI4, ceil64(H), T, [this.offNorm, this.offK, H, H, this.w(`${p}.k.w.q`), this.w(`${p}.k.w.scale`), this.w(`${p}.k.b`), 0]);
-      pushOp(this.pLinearI4, ceil64(H), T, [this.offNorm, this.offV, H, H, this.w(`${p}.v.w.q`), this.w(`${p}.v.w.scale`), this.w(`${p}.v.b`), 0]);
+      pushOp(this.pLinearI4, ceil64(H), gyFor(T), [this.offNorm, this.offQ, H, H, this.w(`${p}.q.w.q`), this.w(`${p}.q.w.scale`), this.w(`${p}.q.b`), flagFor(T, 0)]);
+      pushOp(this.pLinearI4, ceil64(H), gyFor(T), [this.offNorm, this.offK, H, H, this.w(`${p}.k.w.q`), this.w(`${p}.k.w.scale`), this.w(`${p}.k.b`), flagFor(T, 0)]);
+      pushOp(this.pLinearI4, ceil64(H), gyFor(T), [this.offNorm, this.offV, H, H, this.w(`${p}.v.w.q`), this.w(`${p}.v.w.scale`), this.w(`${p}.v.b`), flagFor(T, 0)]);
       pushOp(this.pMha, NH, T, [this.offQ, this.offK, this.offV, this.offAttn, T, H, headDim, 0], [invSqrtHead, 0, 0, 0]);
-      pushOp(this.pLinearI4, ceil64(H), T, [this.offAttn, this.offX, H, H, this.w(`${p}.o.w.q`), this.w(`${p}.o.w.scale`), this.w(`${p}.o.b`), 2]);
+      pushOp(this.pLinearI4, ceil64(H), gyFor(T), [this.offAttn, this.offX, H, H, this.w(`${p}.o.w.q`), this.w(`${p}.o.w.scale`), this.w(`${p}.o.b`), flagFor(T, 2)]);
 
       pushOp(this.pLn, T, 1, [this.offX, this.offNorm, H, this.w(`${p}.ln2.w`), this.w(`${p}.ln2.b`), 0, 0, 0], [EPS, 0, 0, 0]);
-      pushOp(this.pLinearI4, ceil64(FFN), T, [this.offNorm, this.offFfn, H, FFN, this.w(`${p}.ff1.w.q`), this.w(`${p}.ff1.w.scale`), this.w(`${p}.ff1.b`), 1]);
-      pushOp(this.pLinearI4, ceil64(H), T, [this.offFfn, this.offX, FFN, H, this.w(`${p}.ff2.w.q`), this.w(`${p}.ff2.w.scale`), this.w(`${p}.ff2.b`), 2]);
+      pushOp(this.pLinearI4, ceil64(FFN), gyFor(T), [this.offNorm, this.offFfn, H, FFN, this.w(`${p}.ff1.w.q`), this.w(`${p}.ff1.w.scale`), this.w(`${p}.ff1.b`), flagFor(T, 1)]);
+      pushOp(this.pLinearI4, ceil64(H), gyFor(T), [this.offFfn, this.offX, FFN, H, this.w(`${p}.ff2.w.q`), this.w(`${p}.ff2.w.scale`), this.w(`${p}.ff2.b`), flagFor(T, 2)]);
     }
 
     // 3. Final LN -> [CLS, mean_patches] pool -> Bridge (i8_row or f16) -> L2 norm
@@ -946,28 +1096,59 @@ export class CambiumVisionEngine {
   private gpu: WebGpuVisionEngine | null;
   private cpu: CpuVisionEngine;
   public readonly backend: 'webgpu' | 'cpu';
+  public readonly precision: WebGpuPrecision;
   public readonly imgSize: number;
 
   private constructor(assets: LoadedVisionAssets, gpu: WebGpuVisionEngine | null) {
     this.gpu = gpu;
     this.cpu = new CpuVisionEngine(assets);
     this.backend = gpu ? 'webgpu' : 'cpu';
+    this.precision = gpu ? gpu.precision : 'f32';
     this.imgSize = assets.manifest.meta.imgSize;
   }
 
-  public static async load(baseUrl = '/models'): Promise<CambiumVisionEngine> {
+  private static async warmupGpu(gpu: WebGpuVisionEngine, imgSize: number): Promise<void> {
+    const test = new Uint8Array(imgSize * imgSize * 3).fill(128);
+    const emb = await gpu.encodeRgbU8(test);
+    let normSq = 0;
+    for (let i = 0; i < emb.length; i++) {
+      if (!Number.isFinite(emb[i])) throw new Error('Non-finite WebGPU vision output');
+      normSq += emb[i] * emb[i];
+    }
+    if (normSq < 0.5 || normSq > 1.5) {
+      throw new Error(`Invalid WebGPU vision embedding norm^2=${normSq}`);
+    }
+  }
+
+  public static async load(
+    baseUrl = '/models',
+    options?: WebGpuCreateOptions
+  ): Promise<CambiumVisionEngine> {
     const assets = await loadVisionAssets(baseUrl);
-    let gpu = await WebGpuVisionEngine.tryCreate(assets);
+    const imgSize = assets.manifest.meta.imgSize;
+    let gpu = await WebGpuVisionEngine.tryCreate(assets, options);
     if (gpu) {
       try {
-        const test = new Uint8Array(assets.manifest.meta.imgSize * assets.manifest.meta.imgSize * 3).fill(128);
-        const emb = await gpu.encodeRgbU8(test);
-        for (let i = 0; i < emb.length; i++) {
-          if (!Number.isFinite(emb[i])) throw new Error('Non-finite WebGPU vision output');
-        }
+        await CambiumVisionEngine.warmupGpu(gpu, imgSize);
       } catch (err) {
-        console.warn('[CambiumVision] WebGPU warm-up failed, falling back to CPU:', err);
-        gpu = null;
+        if (gpu.precision === 'f16') {
+          console.warn('[CambiumVision] WebGPU f16 warm-up failed, retrying in f32:', err);
+          gpu.destroy();
+          gpu = await WebGpuVisionEngine.tryCreate(assets, { fp16: false });
+          if (gpu) {
+            try {
+              await CambiumVisionEngine.warmupGpu(gpu, imgSize);
+            } catch (err2) {
+              console.warn('[CambiumVision] WebGPU f32 warm-up failed, falling back to CPU:', err2);
+              gpu.destroy();
+              gpu = null;
+            }
+          }
+        } else {
+          console.warn('[CambiumVision] WebGPU warm-up failed, falling back to CPU:', err);
+          gpu.destroy();
+          gpu = null;
+        }
       }
     }
     return new CambiumVisionEngine(assets, gpu);
@@ -981,9 +1162,75 @@ export class CambiumVisionEngine {
     embedding: Float32Array;
     latencyMs: number;
     backend: 'webgpu' | 'cpu';
+    precision: WebGpuPrecision;
   }> {
     const t0 = performance.now();
     const embedding = this.gpu ? await this.gpu.encodeRgbU8(rgbU8, mark) : this.cpu.encodeRgbU8(rgbU8);
-    return { embedding, latencyMs: performance.now() - t0, backend: this.backend };
+    return {
+      embedding,
+      latencyMs: performance.now() - t0,
+      backend: this.backend,
+      precision: this.precision,
+    };
+  }
+
+  /** Dev helper: compare live browser vision engine outputs directly against exported PyTorch fixtures. */
+  public async verifyBrowserParity(baseUrl = '/models'): Promise<{
+    backend: 'webgpu' | 'cpu';
+    precision: WebGpuPrecision;
+    fixtureSet: string;
+    minCos: number;
+    maxAbsErr: number;
+    cases: Array<{ id: string; cos: number; maxAbsErr: number; latencyMs: number }>;
+  }> {
+    const fixtureSet = 'vision_parity_fixtures.json';
+    const resp = await fetch(`${baseUrl}/${fixtureSet}`);
+    const fixtures = (await resp.json()) as Array<{
+      id: string;
+      rgb_u8_b64: string;
+      embedding_quant: number[];
+    }>;
+
+    const cases: Array<{ id: string; cos: number; maxAbsErr: number; latencyMs: number }> = [];
+    let minCos = 1;
+    let maxAbsErr = 0;
+
+    for (const fx of fixtures) {
+      const binStr = atob(fx.rgb_u8_b64);
+      const rgb = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i++) rgb[i] = binStr.charCodeAt(i);
+
+      const { embedding, latencyMs } = await this.encodeRgbU8(rgb);
+      let dot = 0;
+      let na = 0;
+      let nb = 0;
+      let caseMaxAbs = 0;
+      for (let i = 0; i < embedding.length; i++) {
+        const a = embedding[i];
+        const b = fx.embedding_quant[i];
+        dot += a * b;
+        na += a * a;
+        nb += b * b;
+        caseMaxAbs = Math.max(caseMaxAbs, Math.abs(a - b));
+      }
+      const cos = dot / (Math.sqrt(na) * Math.sqrt(nb));
+      minCos = Math.min(minCos, cos);
+      maxAbsErr = Math.max(maxAbsErr, caseMaxAbs);
+      cases.push({
+        id: fx.id,
+        cos: Number(cos.toFixed(6)),
+        maxAbsErr: Number(caseMaxAbs.toFixed(6)),
+        latencyMs: Number(latencyMs.toFixed(2)),
+      });
+    }
+
+    return {
+      backend: this.backend,
+      precision: this.precision,
+      fixtureSet,
+      minCos: Number(minCos.toFixed(6)),
+      maxAbsErr: Number(maxAbsErr.toFixed(6)),
+      cases,
+    };
   }
 }

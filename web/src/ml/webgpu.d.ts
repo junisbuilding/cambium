@@ -8,12 +8,15 @@ interface GPU {
 }
 
 interface GPUAdapter {
+  readonly features?: ReadonlySet<string>;
   requestDevice(descriptor?: {
+    requiredFeatures?: string[];
     requiredLimits?: Record<string, number>;
   }): Promise<GPUDevice>;
 }
 
 interface GPUDevice {
+  readonly features?: ReadonlySet<string>;
   readonly queue: GPUQueue;
   readonly limits: { readonly maxBufferSize: number };
   createBuffer(descriptor: {

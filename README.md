@@ -29,7 +29,7 @@ Dropped image     ──▶ cambium_vision_int4.bin (2.39 MiB, 8-layer DeiT-Tiny
 ```
 
 1. **Continuous genome (`schema/genome.json`):** 33 bounded tokens shared identically between training and the browser resolver.
-2. **Local inference (`web/src/ml/`):** Hand-written WGSL compute shaders and a matching TypeScript CPU engine (`>0.99999` parity against PyTorch) running a dual-teacher distilled 4-layer INT4 `MiniLM` with rank-128 factorized embeddings (`5.94 MiB`) + INT8 attention readout (`0.28 MiB`), an 8-layer pruned INT4 `DeiT-Tiny` vision encoder (`i8_row` bridge, `2.39 MiB`) distilled from `SigLIP`, and a weight-tied INT8 rectified-flow + gating head (`386K` params, `0.39 MiB`).
+2. **Local inference (`web/src/ml/`):** Hand-written WGSL compute shaders with automatic WebGPU `shader-f16` acceleration (4-token-tiled `vec4<f16>` int4/int8/SVD-f16 kernels, strict `f32` LayerNorm/Softmax/Flow ODE, `?fp16=0` override, and automatic `f32`/CPU fallback) plus a matching TypeScript CPU engine (`>0.99999` parity against PyTorch) running a dual-teacher distilled 4-layer INT4 `MiniLM` with rank-128 factorized embeddings (`5.94 MiB`) + INT8 attention readout (`0.28 MiB`), an 8-layer pruned INT4 `DeiT-Tiny` vision encoder (`i8_row` bridge, `2.39 MiB`) distilled from `SigLIP`, and a weight-tied INT8 rectified-flow + gating head (`386K` params, `0.39 MiB`).
 3. **Adaptive surface (`web/src/`):** OKLCH contrast solver, spring-interpolated CSS custom properties, growth-ring state history, token/model inspector, subtle audience-adaptive stretchtext, and an in-browser fast-weight Gated Delta-Rule **Personal Dialect** memory (`31 × 384`, `46.5 KB`) trainable from both text prompts and dropped images, with portable `.json` and URL-hash dialect packs.
 
 ## Repo Layout

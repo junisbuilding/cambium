@@ -21,6 +21,8 @@ export interface LensTelemetry {
   tokens: WordPieceToken[];
   latencyMs: number | null;
   backend: 'webgpu' | 'cpu' | 'preview';
+  precision?: 'f16' | 'f32';
+  textEncoderLabel?: string;
   salienceDelta: number | null;
 }
 
@@ -296,7 +298,9 @@ export class LensFigureController {
 
     const backendLabel =
       d.backend === 'webgpu'
-        ? 'local GPU (WebGPU)'
+        ? d.precision
+          ? `local GPU (WebGPU · ${d.precision})`
+          : 'local GPU (WebGPU)'
         : d.backend === 'cpu'
           ? 'local CPU'
           : 'preview';
@@ -311,7 +315,7 @@ export class LensFigureController {
         <div class="lf-block">
           <div class="lf-head">
             <span>Input Tokens</span>
-            <span class="lf-meta">sentence embedding (all-MiniLM-L6-v2)</span>
+            <span class="lf-meta">${d.textEncoderLabel ?? '4L MiniLM SVD-128 + attn readout'}</span>
           </div>
           <div class="lf-tokens">${tokenHtml}</div>
         </div>
