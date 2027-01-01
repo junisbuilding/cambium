@@ -201,6 +201,83 @@ fn bert_embed_ln_i4(
   }
 }
 
+// Kernel 1c: BERT Factorized Word (U int4_g32 [V, R] @ V f16 [R, H]) + Pos + Type0 + LayerNorm
+// p0=R, p1=H, p2=uQWordOff, p3=uScaleWordOff, p4=posOff, p5=type0Off, p6=lnWOff, p7=lnBOff,
+// f0=eps, f1(u32)=outOff, f2(u32)=vWordOff
+var<workgroup> sh_emb_u: array<f32, 256>;
+
+@compute @workgroup_size(64)
+fn bert_embed_ln_i4_svd(
+  @builtin(workgroup_id) wid: vec3<u32>,
+  @builtin(local_invocation_id) lid: vec3<u32>
+) {
+  let t = wid.x;
+  let tid = lid.x;
+  let R = P.p0;
+  let H = P.p1;
+  let token_id = token_ids[t];
+  let out_off = bitcast<u32>(P.f1) + t * H;
+  let v_base = bitcast<u32>(P.f2);
+
+  let u_row_words = P.p2 + token_id * (R >> 3u);
+  let n_groups = R >> 5u;
+  let scale_row_u32 = P.p3 + token_id * (n_groups >> 1u);
+  let pos_row = P.p4 + t * H;
+  let type0 = P.p5;
+
+  var r = tid;
+  while (r < R) {
+    let word = minilm_u32[u_row_words + (r >> 3u)];
+    let q_val = f32((word >> ((r & 7u) * 4u)) & 0xFu) - 8.0;
+    let sc = minilm_f16_at(scale_row_u32, r >> 5u);
+    sh_emb_u[r] = q_val * sc;
+    r += 64u;
+  }
+  workgroupBarrier();
+
+  var local_sum = 0.0;
+  var d = tid;
+  while (d < H) {
+    var acc = u32_as_f32(pos_row + d) + u32_as_f32(type0 + d);
+    for (var k = 0u; k < R; k += 1u) {
+      acc += sh_emb_u[k] * minilm_f16_at(v_base, k * H + d);
+    }
+    sh_tok[d] = acc;
+    local_sum += acc;
+    d += 64u;
+  }
+
+  sh_reduce[tid] = local_sum;
+  workgroupBarrier();
+  for (var stride = 32u; stride > 0u; stride >>= 1u) {
+    if (tid < stride) { sh_reduce[tid] += sh_reduce[tid + stride]; }
+    workgroupBarrier();
+  }
+  let mean = sh_reduce[0] / f32(H);
+
+  var local_var = 0.0;
+  d = tid;
+  while (d < H) {
+    let diff = sh_tok[d] - mean;
+    local_var += diff * diff;
+    d += 64u;
+  }
+  sh_reduce[tid] = local_var;
+  workgroupBarrier();
+  for (var stride = 32u; stride > 0u; stride >>= 1u) {
+    if (tid < stride) { sh_reduce[tid] += sh_reduce[tid + stride]; }
+    workgroupBarrier();
+  }
+  let inv_std = inverseSqrt(sh_reduce[0] / f32(H) + P.f0);
+
+  d = tid;
+  while (d < H) {
+    let normed = (sh_tok[d] - mean) * inv_std;
+    arena[out_off + d] = normed * u32_as_f32(P.p6 + d) + u32_as_f32(P.p7 + d);
+    d += 64u;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Kernel 2: Int8 Quantized Linear (inDim multiple of 4)
 // p0=inOff, p1=outOff, p2=inDim, p3=outDim, p4=wQWordOff, p5=scaleWordOff,
@@ -1005,8 +1082,11 @@ export class WebGpuCambiumEngine {
       device.createComputePipeline({ layout, compute: { module: mod, entryPoint } });
 
     const isI4 = this.mm.meta.quant === 'i4_g32';
+    const isSvdEmb = Boolean(isI4 && this.mm.meta.embRank && this.mm.tensors['emb.word.u.q']);
     const isF16 = this.fm.meta.quant === 'f16_w';
-    this.pEmbedLn = makePipe(isI4 ? 'bert_embed_ln_i4' : 'bert_embed_ln');
+    this.pEmbedLn = makePipe(
+      isSvdEmb ? 'bert_embed_ln_i4_svd' : isI4 ? 'bert_embed_ln_i4' : 'bert_embed_ln'
+    );
     this.pLinearI8 = makePipe(isI4 ? 'linear_i4' : 'linear_i8');
     this.pMha = makePipe('bert_mha_sdpa');
     this.pBertLn = makePipe('bert_layernorm');
@@ -1154,16 +1234,29 @@ export class WebGpuCambiumEngine {
 
     const ceil64 = (n: number) => Math.ceil(n / 64);
 
-    // --- 1. MiniLM Int8 BERT Encoder ---
-    // Pass outArenaOff as bitcast u32 in f1 slot (write into uniformU32 directly after)
-    pushOp(
-      this.pEmbedLn,
-      T,
-      1,
-      [T, H, this.mw('emb.word.q'), this.mw('emb.word.scale'), this.mw('emb.pos'), this.mw('emb.type0'), this.mw('emb.ln.w'), this.mw('emb.ln.b')],
-      [BERT_EPS, 0, 0, 0]
-    );
-    this.uniformU32[(nextSlot - 1) * UNIFORM_STRIDE_U32 + 9] = this.offX >>> 0;
+    // --- 1. MiniLM Int4/Int8 BERT Encoder ---
+    // Pass outArenaOff as bitcast u32 in f1 slot (and emb.word.v in f2 slot for factorized SVD)
+    const embRank = this.mm.meta.embRank;
+    if (embRank && this.mm.tensors['emb.word.u.q']) {
+      pushOp(
+        this.pEmbedLn,
+        T,
+        1,
+        [embRank, H, this.mw('emb.word.u.q'), this.mw('emb.word.u.scale'), this.mw('emb.pos'), this.mw('emb.type0'), this.mw('emb.ln.w'), this.mw('emb.ln.b')],
+        [BERT_EPS, 0, 0, 0]
+      );
+      this.uniformU32[(nextSlot - 1) * UNIFORM_STRIDE_U32 + 9] = this.offX >>> 0;
+      this.uniformU32[(nextSlot - 1) * UNIFORM_STRIDE_U32 + 10] = this.mw('emb.word.v') >>> 0;
+    } else {
+      pushOp(
+        this.pEmbedLn,
+        T,
+        1,
+        [T, H, this.mw('emb.word.q'), this.mw('emb.word.scale'), this.mw('emb.pos'), this.mw('emb.type0'), this.mw('emb.ln.w'), this.mw('emb.ln.b')],
+        [BERT_EPS, 0, 0, 0]
+      );
+      this.uniformU32[(nextSlot - 1) * UNIFORM_STRIDE_U32 + 9] = this.offX >>> 0;
+    }
 
     const invSqrtHead = 1.0 / Math.sqrt(headDim);
     for (let l = 0; l < NL; l++) {

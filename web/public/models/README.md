@@ -12,8 +12,8 @@ Place these binary packs in this directory (`web/public/models/`):
 
 | File | Size | Format | SHA-256 (prefix) | Direct Download |
 | --- | --- | --- | --- | --- |
-| `minilm_int4.bin` | 11.55 MiB | `i4_g32` + `f16` scales (`27,377` vocab) | `4dfd674f944a` | [Download](https://huggingface.co/burrowdweller/cambium-v5/resolve/main/webgpu/minilm_int4.bin) |
-| `cambium_readout_int8.bin` | 0.28 MiB | `i8_row` (4-query attn readout) | `f9f4d883caba` | [Download](https://huggingface.co/burrowdweller/cambium-v5/resolve/main/webgpu/cambium_readout_int8.bin) |
+| `minilm_int4.bin` | 5.94 MiB | `i4_g32` 4-layer + rank-128 SVD (`27,377` vocab) | `d4257d2c0eb9` | [Download](https://huggingface.co/burrowdweller/cambium-v5/resolve/main/webgpu/minilm_int4.bin) |
+| `cambium_readout_int8.bin` | 0.28 MiB | `i8_row` (4-query attn readout) | `2e098b932d32` | [Download](https://huggingface.co/burrowdweller/cambium-v5/resolve/main/webgpu/cambium_readout_int8.bin) |
 | `cambium_flow_int8.bin` | 0.39 MiB | `i8_row` (weight-tied 386K flow) | `99ddb60e2b07` | [Download](https://huggingface.co/burrowdweller/cambium-v5/resolve/main/webgpu/cambium_flow_int8.bin) |
 | `cambium_vision_int4.bin` | 2.39 MiB | `i4_g32` 8-layer DeiT + `i8_row` bridge | `8673ede8e4e6` | [Download](https://huggingface.co/burrowdweller/cambium-v5/resolve/main/webgpu/cambium_vision_int4.bin) |
 

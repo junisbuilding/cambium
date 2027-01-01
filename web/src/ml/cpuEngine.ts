@@ -274,7 +274,39 @@ export class CpuCambiumEngine {
     const embLnB = sliceF32(this.mb, this.mm, 'emb.ln.b');
 
     const x = new Float32Array(T * H);
-    if (isI4) {
+    const embRank = this.mm.meta.embRank;
+    if (isI4 && embRank && this.mm.tensors['emb.word.u.q']) {
+      const uPacked = sliceU8(this.mb, this.mm, 'emb.word.u.q');
+      const uScale = this.getMiniScale('emb.word.u.scale');
+      const vMat = this.getMiniScale('emb.word.v'); // [R, H] f16 decoded to f32
+      const nGroups = embRank >>> 5;
+      const rowBytes = embRank >>> 1;
+      const uVec = new Float32Array(embRank);
+      for (let t = 0; t < T; t++) {
+        const id = tokenIds[t];
+        const uOff = id * rowBytes;
+        const sOff = id * nGroups;
+        for (let g = 0; g < nGroups; g++) {
+          const sc = uScale[sOff + g];
+          const bOff = uOff + (g << 4);
+          const rBase = g << 5;
+          for (let b = 0; b < 16; b++) {
+            const byte = uPacked[bOff + b];
+            uVec[rBase + (b << 1)] = ((byte & 0x0f) - 8) * sc;
+            uVec[rBase + (b << 1) + 1] = ((byte >>> 4) - 8) * sc;
+          }
+        }
+        const pOff = t * H;
+        for (let d = 0; d < H; d++) {
+          let acc = posEmb[pOff + d] + type0[d];
+          for (let r = 0; r < embRank; r++) {
+            acc += uVec[r] * vMat[r * H + d];
+          }
+          x[pOff + d] = acc;
+        }
+        layerNormInPlace(x, pOff, H, embLnW, embLnB, EPS);
+      }
+    } else if (isI4) {
       const wordPacked = sliceU8(this.mb, this.mm, 'emb.word.q');
       const wordScale = this.getMiniScale('emb.word.scale');
       const nGroups = H >>> 5;

@@ -3,7 +3,7 @@
 An exploration of web interfaces that reinvent themselves in real time. Rather than asking an LLM to regenerate HTML or CSS, Cambium steers a fixed **33-dimensional continuous design genome** (OKLCH color & polarity, variable-font axes, layout structure, card material, surface texture, spacing, corners, and motion) from plain-text prompts or dropped images—running locally in the browser on hand-written WebGPU (`WGSL`) shaders with a pure TypeScript CPU fallback and zero ML framework runtime.
 
 - **Live demo:** [cambium.junisbuilding.workers.dev](https://cambium.junisbuilding.workers.dev)
-- **Model weights (v5.4, 14.61 MiB total):** [huggingface.co/burrowdweller/cambium-v5](https://huggingface.co/burrowdweller/cambium-v5)
+- **Model weights (v5.5, 9.01 MiB total):** [huggingface.co/burrowdweller/cambium-v5](https://huggingface.co/burrowdweller/cambium-v5)
 - **Demo video (MP4):** [Watch Cambium v5 in action](https://huggingface.co/burrowdweller/cambium-v5/resolve/main/assets/cambium-v5-demo.mp4)
 
 ## Screenshots
@@ -17,19 +17,19 @@ An exploration of web interfaces that reinvent themselves in real time. Rather t
 ## How It Works
 
 ```text
-Plain-text prompt ──▶ minilm_int4.bin (11.55 MiB) + readout_int8 (0.28 MiB) ──┐
-                                                                              ├──▶ 384-d shared space
-Dropped image     ──▶ cambium_vision_int4.bin (2.39 MiB, 8-layer DeiT-Tiny) ──┘         │
-                       + local OKLCH color anchor                                        ▼
-                                                        cambium_flow_int8.bin (0.39 MiB, tied int8)
-                                                        12-step CFG rectified flow + per-axis gates
-                                                                                         │
-                                                                                         ▼
-                                       33-dim genome + personal Delta-Rule memory ──▶ WCAG-safe CSS
+Plain-text prompt ──▶ minilm_int4.bin (5.94 MiB, 4L SVD-128) + readout (0.28 MiB) ──┐
+                                                                                     ├──▶ 384-d shared space
+Dropped image     ──▶ cambium_vision_int4.bin (2.39 MiB, 8-layer DeiT-Tiny) ─────────┘         │
+                       + local OKLCH color anchor                                               ▼
+                                                               cambium_flow_int8.bin (0.39 MiB, tied int8)
+                                                               12-step CFG rectified flow + per-axis gates
+                                                                                                │
+                                                                                                ▼
+                                              33-dim genome + personal Delta-Rule memory ──▶ WCAG-safe CSS
 ```
 
 1. **Continuous genome (`schema/genome.json`):** 33 bounded tokens shared identically between training and the browser resolver.
-2. **Local inference (`web/src/ml/`):** Hand-written WGSL compute shaders and a matching TypeScript CPU engine (`>0.99999` parity against PyTorch) running a fine-tuned INT4 `all-MiniLM-L6-v2` + INT8 attention readout, an 8-layer pruned INT4 `DeiT-Tiny` vision encoder (`i8_row` bridge) distilled from `SigLIP`, and a weight-tied INT8 rectified-flow + gating head (`386K` params, `0.39 MiB`).
+2. **Local inference (`web/src/ml/`):** Hand-written WGSL compute shaders and a matching TypeScript CPU engine (`>0.99999` parity against PyTorch) running a dual-teacher distilled 4-layer INT4 `MiniLM` with rank-128 factorized embeddings (`5.94 MiB`) + INT8 attention readout (`0.28 MiB`), an 8-layer pruned INT4 `DeiT-Tiny` vision encoder (`i8_row` bridge, `2.39 MiB`) distilled from `SigLIP`, and a weight-tied INT8 rectified-flow + gating head (`386K` params, `0.39 MiB`).
 3. **Adaptive surface (`web/src/`):** OKLCH contrast solver, spring-interpolated CSS custom properties, growth-ring state history, token/model inspector, subtle audience-adaptive stretchtext, and an in-browser fast-weight Gated Delta-Rule **Personal Dialect** memory (`31 × 384`, `46.5 KB`) trainable from both text prompts and dropped images, with portable `.json` and URL-hash dialect packs.
 
 ## Repo Layout

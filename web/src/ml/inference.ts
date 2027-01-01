@@ -114,9 +114,13 @@ export class CambiumInferenceEngine {
     this.cpu = new CpuCambiumEngine(assets);
     this.hasReadout = Boolean(assets.readoutManifest && assets.readoutBuffer);
     this.modelDim = assets.flowManifest.meta.genome_dim;
+    const mm = assets.minilmManifest.meta;
+    const baseTextName = mm.embRank
+      ? `MiniLM-L${mm.numLayers} SVD-${mm.embRank}`
+      : `all-MiniLM-L${mm.numLayers}-v2`;
     this.textEncoderLabel = this.hasReadout
-      ? 'all-MiniLM-L6-v2 + attn readout'
-      : 'all-MiniLM-L6-v2';
+      ? `${baseTextName} + attn readout`
+      : baseTextName;
 
     let flowParams = 0;
     for (const [name, spec] of Object.entries(assets.flowManifest.tensors)) {

@@ -8,7 +8,7 @@
     "valueDim": 148,
     "mlpDim": 232,
     "layerNormEps": 1e-05,
-    "contentHash": "f9f4d883caba"
+    "contentHash": "2e098b932d32"
   },
   "byteLength": 292800,
   "tensors": {

@@ -17,6 +17,7 @@ export interface MiniLmMeta {
   quant?: 'i4_g32' | 'i8_row';
   groupSize?: number;
   vocabSize: number;
+  embRank?: number;
   hiddenSize: number;
   numHeads: number;
   intermediateSize: number;
